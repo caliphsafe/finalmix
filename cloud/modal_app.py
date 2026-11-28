@@ -241,6 +241,10 @@ def connectivity_check():
             aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
             config=Config(connect_timeout=5, read_timeout=5, retries={"total_max_attempts": 1}, **options))
         results[name] = _storage_probe(client, bucket, f"diagnostics/{uuid.uuid4()}/connectivity.txt")
+    if bucket != "finalmix-audio":
+        # Test only the bucket explicitly designated for this project. Never enumerate buckets.
+        results["expectedProjectBucket"] = _storage_probe(
+            client, "finalmix-audio", f"diagnostics/{uuid.uuid4()}/connectivity.txt")
     body = json.dumps({"jobId": str(uuid.uuid4()), "state": "queued",
                        "stage": "Connectivity probe", "progress": 0}, separators=(",", ":"))
     timestamp = str(int(time.time()))
