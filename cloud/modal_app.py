@@ -304,3 +304,102 @@ def verify_connectivity():
             result["sdkDefaults"].get("deleteProbe", {}).get("ok") and
             result["vercelCallback"].get("signatureAndStorageReadPassed")):
         raise RuntimeError("Cloud connectivity incomplete; see redacted FINALMIX_DIAGNOSTIC results")
+
+
+@app.function(image=image, secrets=[r2_secret, worker_secret], cpu=1,
+              memory=1024, timeout=180, max_containers=1, retries=0)
+def audio_smoke_check(submit_url: str):
+    """Cloud-only synthetic MP3 -> HTTP dispatch -> callbacks -> signed WAV download."""
+    import uuid
+    import numpy as np
+    import requests
+    from datetime import datetime, timezone
+    from audio_engine import dsp
+
+    s3, bucket = _r2(), os.environ["R2_BUCKET"]
+    job_id = str(uuid.uuid4())
+    source_key = f"diagnostics/{job_id}/source.mp3"
+    manifest_key = f"metadata/jobs/{job_id}.json"
+    prefix = f"users/owner/jobs/{job_id}"
+    cleanup = [source_key, manifest_key, f"{prefix}/mix.wav", f"{prefix}/master.wav", f"{prefix}/report.json"]
+    worker_call_id = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="finalmix-cloud-test-") as directory:
+            root = Path(directory)
+            sr = 44100
+            t = np.arange(sr * 6) / sr
+            envelope = np.minimum(1, t * 10) * np.minimum(1, (6-t) * 10)
+            mono = envelope * (0.08*np.sin(2*np.pi*110*t) + 0.045*np.sin(2*np.pi*440*t))
+            source = np.stack([mono, mono + envelope*0.01*np.sin(2*np.pi*660*t)], axis=1)
+            wav, mp3 = root / "source.wav", root / "source.mp3"
+            dsp.write_float(wav, source, sr)
+            dsp.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "libmp3lame", "-b:a", "192k", str(mp3)])
+            upload = s3.generate_presigned_url("put_object", Params={"Bucket": bucket, "Key": source_key,
+                "ContentType": "audio/mpeg"}, ExpiresIn=120)
+            origin = "https://finalmix.vercel.app"
+            preflight = requests.options(upload, headers={"Origin": origin,
+                "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "content-type"}, timeout=15)
+            cors_ok = preflight.status_code < 300 and preflight.headers.get("Access-Control-Allow-Origin") == origin
+            uploaded = requests.put(upload, data=mp3.read_bytes(), headers={"Content-Type": "audio/mpeg", "Origin": origin}, timeout=15)
+            if uploaded.status_code >= 300:
+                raise RuntimeError(f"Signed source upload failed (HTTP {uploaded.status_code})")
+            now = datetime.now(timezone.utc).isoformat()
+            settings = {"mode": "auto", "strategy": "stereo", "style": "balanced",
+                "outputBitDepth": "24", "outputSampleRate": "source", "truePeakCeiling": -1.0}
+            manifest = {"id": job_id, "projectId": str(uuid.uuid4()), "ownerId": "owner",
+                "inputAssetId": str(uuid.uuid4()), "referenceAssetIds": [], "idempotencyKey": job_id,
+                "state": "queued", "stage": "Synthetic cloud verification", "progress": 0,
+                "settings": settings, "createdAt": now, "updatedAt": now, "attempt": 1, "maxAttempts": 1}
+            s3.put_object(Bucket=bucket, Key=manifest_key, Body=json.dumps(manifest), ContentType="application/json")
+            body = json.dumps({"jobId": job_id, "sourceObjectKey": source_key, "settings": settings}, separators=(",", ":"))
+            rejected = requests.post(submit_url, data=body, headers={"content-type": "application/json"}, timeout=20)
+            if rejected.status_code != 401:
+                raise RuntimeError(f"Unsigned job rejection failed (HTTP {rejected.status_code})")
+            stamp = str(int(time.time()))
+            accepted = requests.post(submit_url, data=body, headers={"content-type": "application/json",
+                "x-finalmix-timestamp": stamp, "x-finalmix-signature": _signature(body, stamp)}, timeout=20)
+            if accepted.status_code != 200:
+                raise RuntimeError(f"Signed job dispatch failed (HTTP {accepted.status_code})")
+            worker_call_id = accepted.json()["callId"]
+            deadline = time.monotonic() + 100
+            while time.monotonic() < deadline:
+                job = json.loads(s3.get_object(Bucket=bucket, Key=manifest_key)["Body"].read())
+                if job["state"] in ("completed", "failed"):
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError("Synthetic cloud job timed out")
+            if job["state"] != "completed":
+                raise RuntimeError("Synthetic cloud audio processing failed; inspect worker logs")
+            download = s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": f"{prefix}/master.wav"}, ExpiresIn=120)
+            response = requests.get(download, timeout=15)
+            if response.status_code != 200:
+                raise RuntimeError(f"Signed WAV download failed (HTTP {response.status_code})")
+            output = root / "master.wav"
+            output.write_bytes(response.content)
+            info = dsp.probe(output)
+            decoded, rate = dsp.decode(output)
+            original, original_rate = dsp.decode(mp3)
+            measured = dsp.analyze(decoded, rate, output)
+            changed = decoded.shape == original.shape and float(np.max(np.abs(decoded-original))) > 1e-5
+            checks = {"format": info["codec"] == "pcm_s24le", "bitDepth": info["bits"] == 24,
+                "sampleRate": rate == original_rate == 44100, "channels": info["channels"] == 2,
+                "duration": abs(len(decoded)/rate - len(original)/original_rate) < 0.01,
+                "changedSamples": changed, "noClipping": measured["clipped_samples"] == 0,
+                "truePeak": measured["true_peak_db"] is not None and measured["true_peak_db"] <= -0.95,
+                "browserUploadCors": cors_ok}
+            if not all(checks.values()):
+                raise RuntimeError("Synthetic export checks failed: " + json.dumps(checks))
+            return {"checks": checks, "format": info, "integratedLufs": measured["integrated_lufs"],
+                "truePeakDb": measured["true_peak_db"], "processingSeconds": job.get("metrics", {}).get("totalSeconds"),
+                "scope": "Synthetic signal, not a real-music listening evaluation"}
+    finally:
+        if worker_call_id:
+            modal.FunctionCall.from_id(worker_call_id).cancel()
+        for key in cleanup:
+            s3.delete_object(Bucket=bucket, Key=key)
+
+
+@app.local_entrypoint()
+def verify_audio(submit_url: str):
+    print("FINALMIX_AUDIO_TEST=" + json.dumps(audio_smoke_check.remote(submit_url)))
