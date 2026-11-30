@@ -343,7 +343,7 @@ def verify_connectivity():
 
 
 @app.function(image=image, secrets=[r2_secret, worker_secret], cpu=1,
-              memory=1024, timeout=180, max_containers=1, retries=0)
+              memory=1024, timeout=480, max_containers=1, retries=0)
 def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
     """Cloud-only synthetic MP3 -> HTTP dispatch -> callbacks -> signed WAV download."""
     import uuid
@@ -397,14 +397,14 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
             if accepted.status_code != 200:
                 raise RuntimeError(f"Signed job dispatch failed (HTTP {accepted.status_code})")
             worker_call_id = accepted.json()["callId"]
-            deadline = time.monotonic() + 100
+            deadline = time.monotonic() + 360
             while time.monotonic() < deadline:
                 job = json.loads(s3.get_object(Bucket=bucket, Key=manifest_key)["Body"].read())
                 if job["state"] in ("completed", "failed"):
                     break
                 time.sleep(1)
             else:
-                raise RuntimeError("Synthetic cloud job timed out")
+                raise RuntimeError("Synthetic cloud job timed out at state: " + str(job.get("state")) + "; stage: " + str(job.get("stage")))
             if job["state"] != "completed":
                 raise RuntimeError("Synthetic cloud audio processing failed; inspect worker logs")
             download = s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": f"{prefix}/master.wav"}, ExpiresIn=120)

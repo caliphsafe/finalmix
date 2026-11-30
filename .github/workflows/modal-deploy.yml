@@ -47,7 +47,7 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-      - name: Verify bounded L4 source separation and hybrid render
+      - name: Verify bounded L4 source separation including cold start
         run: modal run -m cloud.modal_app::verify_audio --submit-url https://caliphsafe--final-mix-v3-submit.us-east.modal.run --strategy hybrid
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
