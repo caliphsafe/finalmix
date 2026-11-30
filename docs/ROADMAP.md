@@ -1,5 +1,7 @@
 # Roadmap
 
+Current: stereo cloud pipeline verified. Export peak correction and four-stem private experimental adapter implemented; L4 deployment verification in progress. Preserve this sequence for remaining V3 features. Additional Modal funds do not imply commercial model clearance or completion of listening evaluation.
+
 1. Connect Vercel, private R2 and Modal; demonstrate stereo MP3-to-24-bit-WAV.
 2. Add reliable BPM/key/section estimates with confidence labels and tests.
 3. Complete separation license review, L4/T4/A10 benchmarks, artifact scoring and stem exports.

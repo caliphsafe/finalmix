@@ -1,5 +1,18 @@
 # Development status
 
+## Current milestone: stems and verified rendering
+
+Stereo cloud processing was verified November 28 and enabled privately November 30. The owner subsequently confirmed additional Modal funds and requested continued V3 work.
+
+- Implemented: bounded export re-rendering based on actual measured peak violations, with explicit duration and format errors.
+- Implemented, cloud validation pending: isolated L4 worker; Demucs 4.0.1 htdemucs; four estimated stems; five-minute source limit; ten-minute worker timeout; one GPU container; no automatic retries.
+- Tested: hybrid residual preservation, stem gain changes, reconstruction fallback, malformed stem rejection and gain bounds.
+- Implemented, deployment pending: actual stem audition/download, cloud-rendered gains, dispatch/status race correction and cancellation finalization.
+- Commercial blocker: Demucs weight rights remain unclear per author. Adapter is private experimental evaluation, not commercially cleared.
+- Incomplete: perceptual artifact detection, automatic vocal balancing, reference mode, conversational revisions, full DAW, albums, profiles, transactional budgets and real-music listening evaluation.
+
+The original audit matrix below is historical.
+
 ## Audit baseline
 
 - GitHub `main` initially contained only README.

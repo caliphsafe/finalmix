@@ -1,5 +1,9 @@
 # Testing
 
+## Stem milestone tests
+
+Fifteen Python tests pass, including real FFmpeg export correction of an over-level stereo signal resampled from 44.1 to 48 kHz, duration mismatch rejection, gain bounds, hybrid unity reconstruction, isolated gain contribution and bad reconstruction fallback. Four web contracts, TypeScript and production build pass. GPU test status is recorded after actual deployment, not inferred from these unit tests.
+
 ## Deployed cloud verification, November 28 (reviewed November 30)
 
 GitHub run: https://github.com/caliphsafe/finalmix/actions/runs/46162297351

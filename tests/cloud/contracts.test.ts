@@ -22,8 +22,10 @@ test('job idempotency keys must be UUIDs', () => {
 
 test('private listening preview rejects unimplemented processing requests', () => {
   const base = { projectId: crypto.randomUUID(), inputAssetId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID() };
-  for (const settings of [{ mode: 'reference' }, { mode: 'pro' }, { strategy: 'stems' }, { style: 'reference_matched' }, { referenceAssetIds: [crypto.randomUUID()] }]) {
+  for (const settings of [{ mode: 'reference' }, { mode: 'pro' }, { stemGains: {vocals: 99} }, { style: 'reference_matched' }, { referenceAssetIds: [crypto.randomUUID()] }]) {
     assert.equal(createJobSchema.safeParse({ ...base, ...settings }).success, false);
   }
   assert.equal(createJobSchema.parse(base).strategy, 'stereo');
+  assert.equal(createJobSchema.safeParse({ ...base, strategy: 'hybrid', stemGains: { vocals: 2 } }).success, true);
+  assert.equal(createJobSchema.safeParse({ ...base, strategy: 'stems', stemGains: { drums: -2 } }).success, true);
 });

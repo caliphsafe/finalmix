@@ -72,8 +72,8 @@ export async function POST(request: NextRequest) {
         limits: { maxSeconds: env.FINALMIX_MAX_SONG_SECONDS, maxGpuSeconds: env.FINALMIX_MAX_MONTHLY_GPU_SECONDS_PER_USER },
       });
       job.workerCallId = typeof dispatched.callId === 'string' ? dispatched.callId : undefined;
-      job.updatedAt = new Date().toISOString();
-      await putJson(jobManifestKey(job.id), job);
+      // Keep dispatch bookkeeping separate so it cannot overwrite faster worker progress.
+      await putJson(`metadata/calls/${job.id}.json`, { workerCallId: job.workerCallId });
     } catch (error) {
       job.state = 'failed';
       job.stage = 'Cloud dispatch failed';

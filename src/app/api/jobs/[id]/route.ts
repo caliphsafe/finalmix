@@ -28,7 +28,13 @@ export async function DELETE(_: NextRequest, context: { params: Promise<{ id: st
     job.stage = 'Cancellation requested';
     job.updatedAt = new Date().toISOString();
     await putJson(jobManifestKey(job.id), job);
-    await cancelJob({ jobId: job.id, workerCallId: job.workerCallId });
+    const call = await getJson<{workerCallId?: string}>(`metadata/calls/${job.id}.json`);
+    const result = await cancelJob({ jobId: job.id, workerCallId: call?.workerCallId ?? job.workerCallId });
+    if (result.accepted) {
+      job.state = 'canceled';
+      job.stage = 'Cloud worker canceled';
+      await putJson(jobManifestKey(job.id), job);
+    }
     return NextResponse.json({ job }, { status: 202 });
   } catch (error) {
     return apiError(error);

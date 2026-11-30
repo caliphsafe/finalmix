@@ -23,6 +23,7 @@ export async function POST(request: NextRequest) {
     const input = schema.parse(JSON.parse(body));
     const job = await getJson<JobManifest>(jobManifestKey(input.jobId));
     if (!job) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    if (['completed', 'canceled', 'failed'].includes(job.state)) return NextResponse.json({ accepted: false, cancel: true }, { status: 409 });
     if (job.state === 'cancel_requested' && input.state !== 'canceled') return NextResponse.json({ accepted: false, cancel: true }, { status: 409 });
     if (input.progress < job.progress && input.state !== 'failed') return NextResponse.json({ error: 'Progress cannot move backwards' }, { status: 409 });
     const updated: JobManifest = {
