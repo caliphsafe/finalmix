@@ -4,8 +4,8 @@
 |---|---|---|
 | GitHub | Source, CI, Modal deployment | Archive and V3 branches published; PR #1 open |
 | Vercel Pro | Next.js UI and orchestration | Production deployment ready at finalmix.vercel.app; private credentials configured |
-| Cloudflare R2 | Private audio and manifests | Worker write/read/delete passed on finalmix-audio; configured bucket differs |
-| Modal Starter | Scale-to-zero workers | App deployed; signed Vercel callback passed; R2_BUCKET secret correction required |
+| Cloudflare R2 | Private audio and manifests | Corrected bucket verified; signed upload, CORS, download and cleanup passed |
+| Modal Starter | Scale-to-zero workers | Cloud synthetic MP3 processing and signed Vercel status updates passed |
 | Supabase | Multi-user relational phase | Deferred |
 | Stripe | Commercial phase | Deferred; no live billing |
 
@@ -28,6 +28,8 @@ The deployment workflow runs manually or when its own file or cloud/requirements
 
 ## November 28 confirmed diagnosis
 
+Historical diagnosis, resolved by the owner correcting the bucket. See verification below.
+
 - Diagnostic run: https://github.com/caliphsafe/finalmix/actions/runs/46161870977
 - Modal's configured R2_BUCKET differs from finalmix-audio, with no surrounding whitespace.
 - Using the same credentials with finalmix-audio passed HeadBucket, ListObjectsV2, PutObject, byte-for-byte readback, and deletion of the unique diagnostic object. No customer files were accessed or deleted.
@@ -36,3 +38,9 @@ The deployment workflow runs manually or when its own file or cloud/requirements
 - The signed callback to Vercel passed authentication and private storage lookup (expected Job not found, 404).
 - Therefore, change only R2_BUCKET inside Modal's finalmix-r2 secret to finalmix-audio. Credentials do not need replacement based on these results. Secret modification requires owner dashboard access; no Modal connector is available in this session.
 - Web and Python CI passed for 5b931516a9b7eb802fdcaba587726505ce0585ad. Processing remains disabled pending correction and end-to-end audio validation.
+
+## November 30 review of completed cloud verification
+
+Run 46162297351 completed successfully on November 28 at commit e18742f3b08234faf6a62b934f63dcade957179f. Corrected bucket access, signed callback, direct upload CORS and actual CPU audio processing passed. No additional account setup is required for this private stereo milestone. No paid upgrade was activated.
+
+Private access only: advanced modes remain unavailable. This is an internal V3 milestone, not a complete product launch. The R2 manifest job store is not a transactional multi-user queue; concurrent admission and dispatch/status races require hardening before public access. Configured GPU monthly limits are not a usage ledger; no GPU processing is enabled.

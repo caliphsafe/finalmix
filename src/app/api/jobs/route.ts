@@ -9,7 +9,7 @@ import { getJson, listKeys, putJson } from '@/lib/r2';
 import { AssetManifest, JobManifest, ProjectManifest, assetManifestKey, jobManifestKey, projectManifestKey } from '@/lib/cloud-types';
 import { createJobSchema } from '@/lib/validation';
 
-const activeStates = new Set(['queued', 'analyzing', 'separating', 'mixing', 'reference_matching', 'mastering', 'evaluating', 'rendering']);
+const activeStates = new Set(['queued', 'analyzing', 'separating', 'mixing', 'reference_matching', 'mastering', 'evaluating', 'rendering', 'cancel_requested']);
 
 async function allJobs() {
   const keys = await listKeys('metadata/jobs/');

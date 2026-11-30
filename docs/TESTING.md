@@ -1,5 +1,21 @@
 # Testing
 
+## Deployed cloud verification, November 28 (reviewed November 30)
+
+GitHub run: https://github.com/caliphsafe/finalmix/actions/runs/46162297351
+
+A generated six-second stereo signal was encoded to MP3, uploaded by signed URL, dispatched to Modal through the authenticated HTTP endpoint, processed, reported to Vercel, and downloaded through a signed URL. Temporary test assets were deleted.
+
+- WAV: pcm_s24le, 24 bit, 44,100 Hz, two channels, 6.0 seconds.
+- Actual output: -14.0 integrated LUFS, -10.22 dBTP, no clipping; samples changed.
+- Worker processing time: 5.412 seconds for this synthetic input only, not a song benchmark.
+- CORS and all nine output checks passed. Unsigned dispatch was rejected.
+- Still outstanding: browser login/upload acceptance on the owner's device, real-music listening evaluation, loudness-matched playback, source separation and advanced engineering modes.
+
+The web CI command was corrected to `pnpm run ci`: `pnpm ci` invokes package installation with the current package manager and does not run the project's test/build script.
+
+November 30: TypeScript, four contract tests, production build and eight Python tests passed. The Python rerun initially lacked Modal in the development environment; installing the pinned dependencies resolved this. Automated browser testing was blocked by a missing Chromium executable. Owner-device interaction and listening acceptance remain required; build success is not UI acceptance.
+
 ## Verified before migration
 
 - Browser DSP: 11 tests passed, including MP3-to-24-bit-WAV and independent FFmpeg measurements.
