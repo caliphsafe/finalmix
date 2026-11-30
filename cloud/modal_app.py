@@ -30,6 +30,19 @@ image = (
     .add_local_python_source("audio_engine")
 )
 
+def download_model():
+    from demucs.pretrained import get_model
+    get_model("htdemucs")
+
+# Dedicated image keeps GPU dependencies out of HTTP and stereo workers.
+gpu_image = (modal.Image.debian_slim(python_version="3.11")
+    .apt_install("ffmpeg", "libsndfile1")
+    .pip_install("torch==2.5.1", "torchaudio==2.5.1", "demucs==4.0.1",
+                 "numpy==1.26.4", "scipy==1.16.3", "boto3==1.40.75",
+                 "requests==2.32.5", "fastapi==0.121.3")
+    .run_function(download_model)
+    .add_local_python_source("audio_engine"))
+
 r2_secret = modal.Secret.from_name("finalmix-r2")
 worker_secret = modal.Secret.from_name("finalmix-worker")
 
@@ -78,15 +91,20 @@ def _progress(job_id: str, state: str, stage: str, progress: int, **extra):
     max_containers=1,
 )
 def process_job(payload: dict):
-    from audio_engine import dsp
+    return run_pipeline(payload)
+
+
+@app.function(image=gpu_image, secrets=[r2_secret, worker_secret], gpu="L4",
+              cpu=2, memory=8192, timeout=600, max_containers=1, scaledown_window=2, retries=0)
+def process_stems(payload: dict):
+    return run_pipeline(payload)
+
+
+def run_pipeline(payload: dict):
+    from audio_engine import dsp, render
 
     job_id = payload["jobId"]
     settings = payload["settings"]
-    if settings.get("strategy", "stereo") != "stereo":
-        _progress(job_id, "failed", "Requested separation engine is not deployed", 0,
-                  error={"code": "SEPARATION_UNAVAILABLE", "message": "Cloud source separation is not operational yet. Choose Stereo processing."})
-        return
-
     s3 = _r2()
     bucket = os.environ["R2_BUCKET"]
     started = time.monotonic()
@@ -101,13 +119,31 @@ def process_job(payload: dict):
             dsp.write_float(decoded, samples, sample_rate)
             before = dsp.analyze(samples, sample_rate, decoded)
 
+            stem_assets, stem_decisions, separation_report = {}, [], None
+            mixing_input = samples
+            strategy = settings.get("strategy", "stereo")
+            if strategy != "stereo":
+                from audio_engine import separation
+                _progress(job_id, "separating", "Estimating four stems with Hybrid Transformer Demucs", 20)
+                stems, separation_report = separation.separate(samples, sample_rate)
+                mixing_input, stem_decisions, review = separation.remix(
+                    samples, stems, sample_rate, strategy, settings.get("stemGains"))
+                separation_report.update(review)
+                for name, stem in stems.items():
+                    stem_path = root / f"{name}.wav"
+                    # Floating-point stems preserve reconstruction levels without individual normalization.
+                    dsp.write_float(stem_path, stem, sample_rate)
+                    key = f"users/owner/jobs/{job_id}/{name}.wav"
+                    s3.upload_file(str(stem_path), bucket, key, ExtraArgs={"ContentType": "audio/wav"})
+                    stem_assets[name] = key
+
             engine_settings = {
                 "auto_correct": True,
                 "low_db": 0,
                 "mid_db": 0,
                 "high_db": 0,
                 "width": 1,
-                "compression": 0.25 if settings.get("style") in {"punchy", "loud", "aggressive", "radio", "club"} else 0.12,
+                "compression": (0.25 if settings.get("style") in {"punchy", "loud"} else 0.12) if before["crest_db"] > 12 else 0,
             }
             style = settings.get("style", "balanced")
             if style in {"warm", "analog"}: engine_settings.update(low_db=0.8, high_db=-0.5)
@@ -115,7 +151,7 @@ def process_job(payload: dict):
             if style == "clean": engine_settings.update(mid_db=-0.4, high_db=0.25)
 
             _progress(job_id, "mixing", "Applying measured corrective mixing decisions", 38)
-            mixed, mix_decisions = dsp.mix(samples, sample_rate, engine_settings, before)
+            mixed, mix_decisions = dsp.mix(mixing_input, sample_rate, engine_settings, dsp.analyze(mixing_input, sample_rate))
             mix_path = root / "mix.wav"
             dsp.write_float(mix_path, mixed, sample_rate)
             mix_analysis = dsp.analyze(mixed, sample_rate, mix_path)
@@ -134,34 +170,30 @@ def process_job(payload: dict):
                 "format": "wav",
             }
             master_path = root / "master.wav"
-            dsp.export_audio(master, sample_rate, master_path, export_settings)
-
-            _progress(job_id, "evaluating", "Remeasuring the rendered master", 82)
-            checked, checked_rate = dsp.decode(master_path)
-            after = dsp.analyze(checked, checked_rate, master_path)
-            duration_ok = abs(after["duration"] - before["duration"]) <= max(0.05, 2 / checked_rate)
-            peak_ok = after.get("true_peak_db") is None or after["true_peak_db"] <= ceiling + 0.05
-            if not duration_ok or not peak_ok or after["clipped_samples"]:
-                raise RuntimeError("Rendered master failed duration, clipping or true-peak verification")
+            _progress(job_id, "evaluating", "Rendering and verifying the actual WAV; correcting peak overshoot if needed", 82)
+            after, corrections = render.verified_export(master, sample_rate, master_path, export_settings, ceiling)
+            master_decisions.extend(corrections)
+            duration_ok, peak_ok = True, True
 
             _progress(job_id, "rendering", "Storing verified private outputs", 92)
             prefix = f"users/owner/jobs/{job_id}"
             mix_key, master_key, report_key = f"{prefix}/mix.wav", f"{prefix}/master.wav", f"{prefix}/report.json"
             report = {
-                "version": "v3-stereo-milestone-1",
+                "version": "v3-stem-milestone-2",
                 "before": before,
                 "mix": mix_analysis,
                 "after": after,
-                "decisions": mix_decisions + master_decisions,
+                "decisions": stem_decisions + mix_decisions + master_decisions,
+                "separation": separation_report,
                 "quality": {"durationConsistent": duration_ok, "truePeakPass": peak_ok, "noClipping": not after["clipped_samples"]},
-                "limitations": ["No source separation was used.", "Technical checks do not establish subjective professional quality."],
+                "limitations": ["No source separation was used." if not stem_assets else "AI stems are estimates; perceptual artifact detection is not implemented.", "Technical checks do not establish subjective professional quality."],
                 "timing": {"totalSeconds": round(time.monotonic() - started, 3)},
             }
             s3.upload_file(str(mix_path), bucket, mix_key, ExtraArgs={"ContentType": "audio/wav"})
             s3.upload_file(str(master_path), bucket, master_key, ExtraArgs={"ContentType": "audio/wav"})
             s3.put_object(Bucket=bucket, Key=report_key, Body=json.dumps(report), ContentType="application/json", CacheControl="no-store")
             _progress(job_id, "completed", "Master completed and verified", 100,
-                      outputAssets={"mix": mix_key, "master": master_key, "report": report_key},
+                      outputAssets={"mix": mix_key, "master": master_key, "report": report_key, **stem_assets},
                       metrics={"totalSeconds": report["timing"]["totalSeconds"], "integratedLufs": after.get("integrated_lufs"), "truePeakDb": after.get("true_peak_db")})
     except Exception as exc:
         _progress(job_id, "failed", "Cloud processing failed", 0,
@@ -186,7 +218,11 @@ async def submit_http(request: Request):
     if not _verify_request(body, request.headers.get("x-finalmix-timestamp"), request.headers.get("x-finalmix-signature")):
         raise HTTPException(401, "Invalid job signature")
     payload = json.loads(body)
-    call = process_job.spawn(payload)
+    strategy = payload.get("settings", {}).get("strategy", "stereo")
+    if strategy not in ("stereo", "hybrid", "stems"):
+        raise HTTPException(422, "Unknown processing strategy")
+    worker = process_job if strategy == "stereo" else process_stems
+    call = worker.spawn(payload)
     return {"accepted": True, "callId": call.object_id}
 
 
@@ -308,7 +344,7 @@ def verify_connectivity():
 
 @app.function(image=image, secrets=[r2_secret, worker_secret], cpu=1,
               memory=1024, timeout=180, max_containers=1, retries=0)
-def audio_smoke_check(submit_url: str):
+def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
     """Cloud-only synthetic MP3 -> HTTP dispatch -> callbacks -> signed WAV download."""
     import uuid
     import numpy as np
@@ -321,7 +357,7 @@ def audio_smoke_check(submit_url: str):
     source_key = f"diagnostics/{job_id}/source.mp3"
     manifest_key = f"metadata/jobs/{job_id}.json"
     prefix = f"users/owner/jobs/{job_id}"
-    cleanup = [source_key, manifest_key, f"{prefix}/mix.wav", f"{prefix}/master.wav", f"{prefix}/report.json"]
+    cleanup = [source_key, manifest_key, f"{prefix}/mix.wav", f"{prefix}/master.wav", f"{prefix}/report.json"] + [f"{prefix}/{name}.wav" for name in ("vocals","drums","bass","other")]
     worker_call_id = None
     try:
         with tempfile.TemporaryDirectory(prefix="finalmix-cloud-test-") as directory:
@@ -344,7 +380,7 @@ def audio_smoke_check(submit_url: str):
             if uploaded.status_code >= 300:
                 raise RuntimeError(f"Signed source upload failed (HTTP {uploaded.status_code})")
             now = datetime.now(timezone.utc).isoformat()
-            settings = {"mode": "auto", "strategy": "stereo", "style": "balanced",
+            settings = {"mode": "auto", "strategy": strategy, "style": "balanced",
                 "outputBitDepth": "24", "outputSampleRate": "source", "truePeakCeiling": -1.0}
             manifest = {"id": job_id, "projectId": str(uuid.uuid4()), "ownerId": "owner",
                 "inputAssetId": str(uuid.uuid4()), "referenceAssetIds": [], "idempotencyKey": job_id,
@@ -390,7 +426,17 @@ def audio_smoke_check(submit_url: str):
                 "browserUploadCors": cors_ok}
             if not all(checks.values()):
                 raise RuntimeError("Synthetic export checks failed: " + json.dumps(checks))
-            return {"checks": checks, "format": info, "integratedLufs": measured["integrated_lufs"],
+            separation_details = None
+            if strategy != "stereo":
+                details = json.loads(s3.get_object(Bucket=bucket, Key=f"{prefix}/report.json")["Body"].read())
+                separation_details = details["separation"]
+                for name in ("vocals", "drums", "bass", "other"):
+                    stem_path = root / f"{name}.wav"
+                    s3.download_file(bucket, f"{prefix}/{name}.wav", str(stem_path))
+                    stem_info = dsp.probe(stem_path)
+                    if stem_info["channels"] != 2 or abs(stem_info["duration"]-6) > .01:
+                        raise RuntimeError("Estimated stem integrity check failed")
+            return {"separation": separation_details, "checks": checks, "format": info, "integratedLufs": measured["integrated_lufs"],
                 "truePeakDb": measured["true_peak_db"], "processingSeconds": job.get("metrics", {}).get("totalSeconds"),
                 "scope": "Synthetic signal, not a real-music listening evaluation"}
     finally:
@@ -401,5 +447,5 @@ def audio_smoke_check(submit_url: str):
 
 
 @app.local_entrypoint()
-def verify_audio(submit_url: str):
-    print("FINALMIX_AUDIO_TEST=" + json.dumps(audio_smoke_check.remote(submit_url)))
+def verify_audio(submit_url: str, strategy: str = "stereo"):
+    print("FINALMIX_AUDIO_TEST=" + json.dumps(audio_smoke_check.remote(submit_url, strategy)))

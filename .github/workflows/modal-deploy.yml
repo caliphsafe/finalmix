@@ -16,7 +16,7 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment: modal-production
     env:
       MODAL_TRACEBACK: '1'
@@ -44,6 +44,11 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
       - name: Verify cloud MP3 processing and WAV export
         run: modal run -m cloud.modal_app::verify_audio --submit-url https://caliphsafe--final-mix-v3-submit.us-east.modal.run
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Verify bounded L4 source separation and hybrid render
+        run: modal run -m cloud.modal_app::verify_audio --submit-url https://caliphsafe--final-mix-v3-submit.us-east.modal.run --strategy hybrid
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
