@@ -44,6 +44,8 @@ The original audit matrix below is historical.
 Next: connect R2, connect Modal, process an authorized MP3, independently verify the output, then conduct a loudness-matched listening review.
 # Temporary project lifecycle
 
+Hybrid timeout follow-up: cloud worker `98f6c939ca36889a2c14c25ac32282eebd021b7b` is deployed. Two consecutive hybrid verifications passed after bounded subprocess/thread changes, followed by a 30-second 48 kHz stem remix with real gain adjustments and verified 24-bit WAV output. See TESTING.md for measured timings, unchanged acceptance checks, and the remaining scheduling/startup latency. Saved-project, removal and 24-hour retention behavior is preserved.
+
 Uploads are staging sessions, not saved projects. Only successful renders appear in the project selector. The first completion establishes a fixed 24-hour window; expired sessions cannot issue new jobs or signed downloads. Existing failed attempts no longer appear as saved projects. Attempt metadata is temporarily retained to preserve error visibility and daily processing limits.
 
 Physical deletion is scheduled every 15 minutes on Modal CPU, not GPU. During healthy operation deletion follows expiry by up to one sweep interval plus execution time. Outages can delay deletion; access remains expiry-gated. Cleanup errors surface in Modal logs. Deployment workflow runs an immediate sweep. Downloads already on a user's device cannot be revoked.

@@ -1,5 +1,13 @@
 # Changelog
 
+## Hybrid render timeout recovery
+
+- Bound FFmpeg filter threads, disable interactive stdin, and constrain PyTorch CPU threads to the GPU worker's two reserved cores.
+- Give loudness measurements explicit duration-dependent deadlines and terminate stalled subprocesses with a specific error. Export integrity, clipping and true-peak checks remain enforced.
+- Split the mixing checkpoint into blend measurement, EQ/dynamics, mix rendering and loudness verification so failures identify the affected operation.
+- Add subprocess shutdown/input tests, calibrated loudness/peak validation, and a longer generated 48 kHz stem-remix fixture with nonzero gain commands.
+- Worker changes now trigger deployment; retention verification runs even if an audio smoke test fails.
+
 ## 24-hour projects and removable uploads
 
 - Uploads use temporary sessions. Saved projects require a completed render; existing failed-only projects are excluded.

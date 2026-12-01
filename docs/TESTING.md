@@ -41,9 +41,25 @@ These tests establish behavior, not professional sound quality.
 9. Measured compute time, memory, storage and provider usage.
 # Project retention verification
 
+## Hybrid recovery verification
+
+Workflow [46572102342](https://github.com/caliphsafe/finalmix/actions/runs/46572102342) passed after execution bounds were applied. A 6-second stereo MP3 completed in 11.564 seconds; the same input through genuine htdemucs/L4 hybrid processing completed in 24.443 seconds (model inference 3.450 seconds). Both produced 24-bit, 44.1 kHz stereo WAVs with matching duration, changed samples, no clipping and passing true-peak checks. The hybrid output measured -14 LUFS and -10.23 dBTP. These are controlled-signal measurements, not song-length performance promises or listening-quality assessments.
+
+The earlier intermittent stall was last observed in the broad mixing stage. Passing after bounded threading/noninteractive subprocess changes supports the mitigation, but does not isolate which execution default caused that earlier stall. No peak or duration acceptance threshold was relaxed.
+
+Repeat workflow [46572540510](https://github.com/caliphsafe/finalmix/actions/runs/46572540510) also passed all deployed checks on worker commit `98f6c939ca36889a2c14c25ac32282eebd021b7b`:
+
+| Fixture / strategy | Worker seconds | Output | LUFS | True peak |
+| --- | ---: | --- | ---: | ---: |
+| 6-second tone / stereo | 11.971 | 24-bit stereo WAV, 44.1 kHz | -14.0 | -10.32 dBTP |
+| 6-second tone / hybrid | 31.262 | 24-bit stereo WAV, 44.1 kHz | -14.0 | -10.23 dBTP |
+| 30-second generated bass, melody and percussion / stems | 49.198 | 24-bit stereo WAV, 48 kHz | -14.0 | -1.69 dBTP |
+
+All nine export/transfer checks passed in each run. The longer fixture verified four actual htdemucs stems at matching timing/sample rate, eligible reconstruction, and nonzero stem gain decisions. Its L4 inference took 4.900 seconds with 578,181,632 peak allocated GPU bytes. The observer recorded 202.127 seconds from dispatch to completion, with the first analysis checkpoint at 147.991 seconds; worker processing time alone must not be presented as end-to-end latency. Scheduling/startup can still add a substantial wait. Retention verification also passed. Generated fixtures are original test signals; real-song listening acceptance and browser interaction testing remain outstanding.
+
 Deployment results (2026-11-30): production UI commit `3367e47133c2b2c78c675245beb344abafb81c9f` is READY on finalmix.vercel.app. Independent CPU retention workflow [46555017799](https://github.com/caliphsafe/finalmix/actions/runs/46555017799) passed against private R2: expired object deleted, unexpired object preserved. The cleanup function is deployed with a 15-minute schedule. Stereo MP3-to-24-bit-WAV cloud checks also passed.
 
-Unresolved regression: workflow [46554131670](https://github.com/caliphsafe/finalmix/actions/runs/46554131670) deployed successfully but its GPU hybrid smoke test reached the 360-second observer deadline at `mixing` / `Applying measured corrective mixing decisions`. This run does not verify GPU reliability. The precise blocking operation is not established; do not attribute it to GPU capacity or to retention without further evidence. The smoke test canceled its worker and cleaned its diagnostic objects. A previous GPU smoke test passed; further per-stage timing and worker diagnostics are required. No additional GPU retries were launched for the retention change.
+Historical failure: workflow [46554131670](https://github.com/caliphsafe/finalmix/actions/runs/46554131670) deployed successfully but its GPU hybrid smoke test reached the 360-second observer deadline at `mixing` / `Applying measured corrective mixing decisions`. The smoke test canceled its worker and cleaned its diagnostic objects. Execution bounds and finer checkpoints were subsequently implemented; see Hybrid recovery verification above. The precise original blocking operation was not captured, so the evidence supports the mitigation without isolating a single root cause.
 
-18 Python tests and 7 TypeScript contract/lifecycle tests pass, alongside typechecking and production build. Retention tests exercise the exact 24-hour boundary, first-completion timing, pagination, deletion of failed outputs, preservation of retryable source files, and cancel-before-delete ordering. Modal deployment also runs a private R2 marker test to verify that an expired object is deleted and an unexpired object is preserved. This does not replace interactive mobile/browser testing.
+21 Python tests and 7 TypeScript contract/lifecycle tests pass, alongside typechecking and production build. Retention tests exercise the exact 24-hour boundary, first-completion timing, pagination, deletion of failed outputs, preservation of retryable source files, and cancel-before-delete ordering. Modal deployment also runs a private R2 marker test to verify that an expired object is deleted and an unexpired object is preserved. This does not replace interactive mobile/browser testing.
 
