@@ -16,14 +16,15 @@ def recover():
         aws_secret_access_key=os.environ['R2_SECRET_ACCESS_KEY'])
     bucket = os.environ['R2_BUCKET']
     now = datetime.now(timezone.utc)
-    result = {'activeBefore':0, 'recovered':0, 'stillActive':0, 'repairErrors':0, 'jobs':[]}
+    result = {'activeBefore':0, 'recovered':0, 'stillActive':0, 'repairErrors':0, 'rollingDayAttempts':0, 'jobs':[]}
     for page in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix='metadata/jobs/'):
         for item in page.get('Contents', []):
             response = s3.get_object(Bucket=bucket, Key=item['Key'])
             job = json.loads(response['Body'].read())
+            age = (now-datetime.fromisoformat(job['createdAt'].replace('Z','+00:00'))).total_seconds()
+            if age < 86400: result['rollingDayAttempts'] += 1
             if job['state'] in ('completed', 'failed', 'canceled'): continue
             result['activeBefore'] += 1
-            age = (now-datetime.fromisoformat(job['createdAt'].replace('Z','+00:00'))).total_seconds()
             limit = 2400 if job.get('settings', {}).get('strategy', 'stereo') == 'stereo' else 1200
             record = {'state':job['state'], 'ageMinutes':round(age/60,1), 'limitMinutes':limit//60}
             result['jobs'].append(record)

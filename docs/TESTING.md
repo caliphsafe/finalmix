@@ -1,5 +1,9 @@
 # Testing
 
+## Active-job recovery
+
+Cloud workflow [46577117380](https://github.com/caliphsafe/finalmix/actions/runs/46577117380) found exactly one active reservation, stuck in evaluating for 184.5 minutes against a 20-minute deadline. Cancellation and conditional storage update succeeded: recovered 1, still active 0, errors 0. The recovery operation did not read audio or delete projects. Fourteen web tests, TypeScript and production build pass, including deadline boundaries, fresh/terminal preservation, cancellation failure, cancellation-before-release ordering, and late completion preservation through conditional writes. Audio DSP is unchanged in this fix. Browser interaction acceptance remains outstanding.
+
 ## Stem milestone tests
 
 Fifteen Python tests pass, including real FFmpeg export correction of an over-level stereo signal resampled from 44.1 to 48 kHz, duration mismatch rejection, gain bounds, hybrid unity reconstruction, isolated gain contribution and bad reconstruction fallback. Four web contracts, TypeScript and production build pass. GPU test status is recorded after actual deployment, not inferred from these unit tests.

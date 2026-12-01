@@ -66,6 +66,28 @@ export async function getJson<T>(key: string): Promise<T | null> {
   }
 }
 
+export async function getJsonVersion<T>(key: string): Promise<{value:T;etag:string} | null> {
+  try {
+    const response = await client().send(new GetObjectCommand({Bucket:env.R2_BUCKET,Key:key}));
+    if (!response.ETag) throw new Error('Storage version unavailable');
+    return {value:JSON.parse(await response.Body!.transformToString()) as T,etag:response.ETag};
+  } catch(error) {
+    if ((error as {name?:string}).name === 'NoSuchKey') return null;
+    throw error;
+  }
+}
+
+export async function putJsonIfMatch(key: string, value: unknown, etag: string) {
+  try {
+    await client().send(new PutObjectCommand({Bucket:env.R2_BUCKET,Key:key,Body:JSON.stringify(value),
+      ContentType:'application/json',CacheControl:'no-store',IfMatch:etag}));
+    return true;
+  } catch(error) {
+    if ((error as {$metadata?:{httpStatusCode?:number}}).$metadata?.httpStatusCode === 412) return false;
+    throw error;
+  }
+}
+
 export async function listKeys(prefix: string) {
   const entries: {key: string; bytes: number; updatedAt?: string}[] = [];
   let token: string | undefined;

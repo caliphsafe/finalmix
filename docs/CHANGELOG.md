@@ -1,5 +1,13 @@
 # Changelog
 
+## Abandoned job reservations
+
+- Recovered one real job stuck in evaluating for 184.5 minutes. Provider cancellation and a conditional R2 update succeeded; no active reservations remained.
+- Reconcile old active jobs on listing, polling and admission. Deadlines allow the provider execution limit plus ten minutes of queue/startup grace (40 minutes CPU, 20 minutes GPU).
+- Cancel known worker calls before releasing reservations. Preserve the reservation if cancellation cannot be confirmed. Conditional writes protect completion callbacks arriving during recovery.
+- Resume genuine running jobs when the studio reopens and show the existing job when a competing request is rejected, with progress/cancel access.
+- Preserve daily attempt limits, completed masters, source files, and 24-hour storage retention.
+
 ## Hybrid render timeout recovery
 
 - Bound FFmpeg filter threads, disable interactive stdin, and constrain PyTorch CPU threads to the GPU worker's two reserved cores.

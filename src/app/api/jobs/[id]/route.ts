@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { liveProject } from '@/lib/project-lifecycle';
+import { reconcileJob } from '@/lib/job-recovery';
 import { requireOwner } from '@/lib/auth';
 import { apiError } from '@/lib/api';
 import { cancelJob } from '@/lib/modal';
@@ -14,7 +15,7 @@ export async function GET(_: NextRequest, context: { params: Promise<{ id: strin
     if (!job || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     const project = await liveProject(job.projectId);
     if (!project) return NextResponse.json({ error: 'Project expired' }, { status: 410 });
-    return NextResponse.json({ job, project });
+    return NextResponse.json({ job: await reconcileJob(job), project });
   } catch (error) {
     return apiError(error);
   }

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { activeStates } from '@/lib/job-policy';
+import { reconcileJob } from '@/lib/job-recovery';
 import { liveProject } from '@/lib/project-lifecycle';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -10,13 +12,12 @@ import { getJson, listKeys, putJson } from '@/lib/r2';
 import { AssetManifest, JobManifest, ProjectManifest, assetManifestKey, jobManifestKey, projectManifestKey } from '@/lib/cloud-types';
 import { createJobSchema } from '@/lib/validation';
 
-const activeStates = new Set(['queued', 'analyzing', 'separating', 'mixing', 'reference_matching', 'mastering', 'evaluating', 'rendering', 'cancel_requested']);
-
 async function allJobs() {
   const keys = await listKeys('metadata/jobs/');
-  return (await Promise.all(keys.map(({ key }) => getJson<JobManifest>(key))))
+  const jobs = (await Promise.all(keys.map(({ key }) => getJson<JobManifest>(key))))
     .filter((job): job is JobManifest => Boolean(job))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return Promise.all(jobs.map(reconcileJob));
 }
 
 export async function GET() {
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
     const duplicate = jobs.find((job) => job.idempotencyKey === input.idempotencyKey);
     if (duplicate) return NextResponse.json({ job: duplicate });
     if (jobs.filter((job) => activeStates.has(job.state)).length >= env.FINALMIX_MAX_ACTIVE_JOBS_PER_USER) {
-      return NextResponse.json({ error: 'An audio job is already active' }, { status: 429 });
+      return NextResponse.json({ error: 'An audio job is still active. Open it below to follow progress or cancel it.', activeJob: jobs.find(job=>activeStates.has(job.state)) }, { status: 429 });
     }
     const dayAgo = Date.now() - 86_400_000;
     if (jobs.filter((job) => new Date(job.createdAt).getTime() >= dayAgo).length >= env.FINALMIX_MAX_DAILY_JOBS_PER_USER) {
