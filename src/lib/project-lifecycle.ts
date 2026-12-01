@@ -6,7 +6,7 @@ import { projectExpiry } from './retention';
 export async function storedJobs() {
   const keys = await listKeys('metadata/jobs/');
   return (await Promise.all(keys.map(({ key }) => getJson<JobManifest>(key))))
-    .filter((job): job is JobManifest => Boolean(job));
+    .filter((job): job is JobManifest => Boolean(job) && !job?.diagnostic);
 }
 export async function liveProject(id: string, knownJobs?: JobManifest[]) {
   const project = await getJson<ProjectManifest>(projectManifestKey(id));

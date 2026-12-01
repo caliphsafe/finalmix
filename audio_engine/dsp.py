@@ -84,7 +84,11 @@ def equalize(x,sr,frequency,gain,q=.707,kind='peak'):
 
 def mix(x,sr,settings,analysis):
     if not np.isfinite(x).all(): raise ValueError('Mix input contains non-finite samples')
-    y=x.copy(); decisions=[]; low=float(settings.get('low_db',0)); mid=float(settings.get('mid_db',0)); high=float(settings.get('high_db',0))
+    y=x.copy(); decisions=[]
+    offset=np.mean(y,axis=0)
+    if np.max(np.abs(offset))>0.001:
+        y-=offset; decisions.append('Removed measured DC offset above -60 dBFS to recover headroom.')
+    low=float(settings.get('low_db',0)); mid=float(settings.get('mid_db',0)); high=float(settings.get('high_db',0))
     if settings.get('auto_correct',True):
         if analysis['bands']['low_mid']>.30: mid-=min(2,(analysis['bands']['low_mid']-.30)*10); decisions.append('Reduced 250–500 Hz energy because it exceeded 30% of spectral energy; heuristic, review by ear.')
         if analysis['bands']['presence']>.45: high-=1.5; decisions.append('Gentle high shelf cut: presence-band energy exceeded 45%; heuristic, review by ear.')
@@ -111,19 +115,46 @@ def mix(x,sr,settings,analysis):
     if not np.isfinite(y).all(): raise ValueError('Mix processing produced non-finite samples')
     return y,decisions
 
+def mastering_target(style, original):
+    """Aesthetic goals, bounded by measured dynamics; never a quality score."""
+    base={'clean':-12.,'balanced':-11.,'warm':-11.,'punchy':-10.,'loud':-9.,'wide':-11.}.get(style,-11.)
+    if original.get('crest_db',0)>18: base-=2
+    measured=original.get('integrated_lufs')
+    # Preserve already-loud material within a conservative automatic upper bound.
+    if measured is not None: base=max(base,min(float(measured),-9.))
+    return base
+
 def master(x,sr,target,ceiling,analysis):
     if not np.isfinite(x).all(): raise ValueError('Master input contains non-finite samples')
     measured=analysis.get('integrated_lufs'); decisions=[]
     if measured is None: return x.copy(),['Silence: loudness gain bypassed.']
-    gain_db=float(np.clip(target-measured,-18,12)); y=x*10**(gain_db/20)
-    tp=0.
-    for start in range(0,len(y),sr*4):
-        block=y[max(0,start-32):min(len(y),start+sr*4+32)]
-        tp=max(tp,float(np.max(np.abs(signal.resample_poly(block,4,1,axis=0)))))
-    limit=10**(ceiling/20)
-    if tp>limit:
-        y*=limit/tp; gain_db+=db(limit/tp); decisions.append('Requested loudness limited by peak headroom; dynamics preserved with linear gain.')
-    decisions.append(f'Master gain {gain_db:+.2f} dB; 4× oversampled peak ceiling {ceiling:.1f} dBTP.')
+    if not math.isfinite(target) or not -24<=target<=-6 or not -6<=ceiling<=-.1:
+        raise ValueError('Invalid mastering target or ceiling')
+    peak=analysis.get('true_peak_db')
+    if peak is None: peak=db(np.max(np.abs(x)))
+    requested=float(np.clip(target-measured,-18,18))
+    # No more than 5 dB of predicted peak reduction; dense material is bounded
+    # further by its measured crest factor. Do not force loudness at any cost.
+    allowance=min(5.,max(1.,analysis.get('crest_db',12)/3))
+    gain_db=min(requested,ceiling-peak+allowance)
+    if gain_db<requested-.01:
+        decisions.append('Loudness goal reduced to bound predicted peak limiting; target may not be reached.')
+    with tempfile.TemporaryDirectory() as folder:
+        source=Path(folder)/'limiter-in.wav'; write_float(source,x,sr)
+        # Oversampling happens in FFmpeg's streaming filter graph, not a whole
+        # four-times-sized NumPy allocation. Stereo gain is linked.
+        filters=(f'volume={gain_db}dB,aresample={sr*4},'
+                 f'alimiter=limit={10**(ceiling/20)}:attack=5:release=80:level=false:latency=true,'
+                 f'aresample={sr}')
+        raw,_=run(['ffmpeg','-v','error','-i',str(source),'-af',filters,
+                   '-f','f64le','-acodec','pcm_f64le','-'])
+    y=np.frombuffer(raw,dtype='<f8').reshape(-1,x.shape[1]).copy()
+    if y.shape!=x.shape or not np.isfinite(y).all():
+        raise ValueError('Limiter failed timing or sample integrity verification')
+    loss=db(np.sqrt(np.mean(x*x))*10**(gain_db/20))-db(np.sqrt(np.mean(y*y)))
+    # Independent export verification still measures the encoded file's true peak.
+    decisions.append(f'4x oversampled linked lookahead limiter: 5 ms attack, 80 ms release, delay compensated, auto-level off; ceiling {ceiling:.2f} dBTP.')
+    decisions.append(f'Loudness goal {target:.1f} LUFS; input gain {gain_db:+.2f} dB; measured RMS attenuation from limiting {max(0,loss):.2f} dB.')
     return y,decisions
 
 def export_audio(x,sr,destination,settings,cancel=None):

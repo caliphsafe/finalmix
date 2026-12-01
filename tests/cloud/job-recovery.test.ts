@@ -28,3 +28,15 @@ test('a fresh job never calls cancellation or storage writes',async()=>{
   const {deps,events}=setup({readVersion:async()=>{throw new Error('must not read')}});
   assert.equal(await recoverAbandonedJob(job,deps,Date.parse(job.createdAt)),job);assert.deepEqual(events,[]);
 });
+test('a fresh worker belonging to an expired project is canceled before admission is released',async()=>{
+  const {deps,events}=setup();
+  const result=await recoverAbandonedJob(job,deps,Date.parse(job.createdAt)+1000,true);
+  assert.equal(result.error?.code,'PROJECT_EXPIRED');assert.deepEqual(events,['cancel','write']);
+});
+test('an expired project cannot overwrite a completion or release an uncanceled worker',async()=>{
+  const completed={...job,state:'completed' as const};
+  const {deps,events}=setup({readVersion:async()=>({value:completed,etag:'v2'})});
+  assert.equal((await recoverAbandonedJob(job,deps,now,true)).state,'completed');assert.deepEqual(events,[]);
+  const blocked=setup({cancel:async()=>({accepted:false})});
+  assert.equal((await recoverAbandonedJob(job,blocked.deps,now,true)).state,'mixing');assert.deepEqual(blocked.events,[]);
+});

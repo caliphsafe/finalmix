@@ -29,6 +29,7 @@ export interface ProjectManifest {
 }
 
 export interface JobManifest {
+  diagnostic?: boolean;
   id: string;
   projectId: string;
   ownerId: 'owner';
@@ -44,7 +45,7 @@ export interface JobManifest {
   attempt: number;
   maxAttempts: number;
   workerCallId?: string;
-  outputAssets?: Partial<Record<'mix' | 'master' | 'vocals' | 'drums' | 'bass' | 'other' | 'report', string>>;
+  outputAssets?: Partial<Record<'original_match' | 'master_match' | 'mix' | 'master' | 'vocals' | 'drums' | 'bass' | 'other' | 'report', string>>;
   error?: { code: string; message: string };
   metrics?: Record<string, number | string | null>;
 }

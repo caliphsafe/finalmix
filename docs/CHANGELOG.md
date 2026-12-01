@@ -59,3 +59,10 @@
 - Added a scale-to-zero stereo worker and manual deployment workflow.
 - Deferred Supabase and Stripe by product decision.
 - Kept processing disabled until integration testing.
+
+## 2026-12-01 Adaptive mixing/mastering upgrade
+- Replaced whole-song peak attenuation mastering with bounded 4x lookahead limiting and adaptive goals.
+- Added conditional vocal dynamics and vocal-triggered instrument presence reduction in stem/hybrid modes.
+- Added cloud-rendered matched comparison previews and original/master loudness display.
+- Isolated diagnostic jobs from owner quotas/history; cancel expired project workers before releasing reservations.
+- Research, limitations and verification scope: MIXING_RESEARCH.md.

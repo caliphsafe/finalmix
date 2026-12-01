@@ -12,9 +12,12 @@ export async function GET(_: NextRequest, context: { params: Promise<{ id: strin
     const { ownerId } = await requireOwner();
     const { id } = await context.params;
     const job = await getJson<JobManifest>(jobManifestKey(id));
-    if (!job || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    if (!job || job.diagnostic || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     const project = await liveProject(job.projectId);
-    if (!project) return NextResponse.json({ error: 'Project expired' }, { status: 410 });
+    if (!project) {
+      await reconcileJob(job,true);
+      return NextResponse.json({ error: 'Project expired. Choose a new recording to continue.' }, { status: 410 });
+    }
     return NextResponse.json({ job: await reconcileJob(job), project });
   } catch (error) {
     return apiError(error);
@@ -26,7 +29,7 @@ export async function DELETE(_: NextRequest, context: { params: Promise<{ id: st
     const { ownerId } = await requireOwner();
     const { id } = await context.params;
     const job = await getJson<JobManifest>(jobManifestKey(id));
-    if (!job || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    if (!job || job.diagnostic || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     if (['completed', 'failed', 'canceled'].includes(job.state)) return NextResponse.json({ job });
     job.state = 'cancel_requested';
     job.stage = 'Cancellation requested';

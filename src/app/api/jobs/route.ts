@@ -15,9 +15,12 @@ import { createJobSchema } from '@/lib/validation';
 async function allJobs() {
   const keys = await listKeys('metadata/jobs/');
   const jobs = (await Promise.all(keys.map(({ key }) => getJson<JobManifest>(key))))
-    .filter((job): job is JobManifest => Boolean(job))
+    .filter((job): job is JobManifest => Boolean(job) && !job?.diagnostic)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return Promise.all(jobs.map(reconcileJob));
+  const ids=[...new Set(jobs.map(job=>job.projectId))];
+  const projects=await Promise.all(ids.map(id=>liveProject(id,jobs)));
+  const liveIds=new Set(projects.filter(Boolean).map(project=>project!.id));
+  return Promise.all(jobs.map(job=>reconcileJob(job,!liveIds.has(job.projectId))));
 }
 
 export async function GET() {

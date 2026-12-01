@@ -223,9 +223,9 @@ def run_pipeline(payload: dict):
 
             target = settings.get("targetLufs")
             if target is None:
-                target = -11.5 if style in {"loud", "aggressive", "club"} else -14.0
+                target = dsp.mastering_target(style, before)
             ceiling = float(settings.get("truePeakCeiling", -1.0))
-            _progress(job_id, "mastering", "Optimizing level while preserving measured peak headroom", 64)
+            _progress(job_id, "mastering", "Applying adaptive loudness and oversampled lookahead limiting", 64)
             master, master_decisions = dsp.master(mixed, sample_rate, float(target), ceiling - 0.15, mix_analysis)
             bit_depth = int(settings.get("outputBitDepth", "24"))
             selected_rate = settings.get("outputSampleRate", "source")
@@ -243,8 +243,19 @@ def run_pipeline(payload: dict):
             _progress(job_id, "rendering", "Storing verified private outputs", 92)
             prefix = f"users/owner/jobs/{job_id}"
             mix_key, master_key, report_key = f"{prefix}/mix.wav", f"{prefix}/master.wav", f"{prefix}/report.json"
+            comparison_assets = {}
+            original_lufs, master_lufs = before.get('integrated_lufs'), after.get('integrated_lufs')
+            if original_lufs is not None and master_lufs is not None:
+                comparison_target = min(original_lufs - max(1, (before.get('true_peak_db') or 0) + 1), master_lufs - 1)
+                for label, original_path, measured in [('original_match', source, original_lufs), ('master_match', master_path, master_lufs)]:
+                    preview = root / f'{label}.wav'
+                    dsp.run(['ffmpeg','-v','error','-y','-i',str(original_path),'-map','0:a:0',
+                             '-af',f'volume={comparison_target-measured}dB','-c:a','pcm_s16le',str(preview)])
+                    preview_key = f'{prefix}/{label}.wav'
+                    s3.upload_file(str(preview), bucket, preview_key, ExtraArgs={'ContentType':'audio/wav'})
+                    comparison_assets[label] = preview_key
             report = {
-                "version": "v3-stem-milestone-2",
+                "version": "v3-adaptive-master-3",
                 "before": before,
                 "mix": mix_analysis,
                 "after": after,
@@ -258,8 +269,8 @@ def run_pipeline(payload: dict):
             s3.upload_file(str(master_path), bucket, master_key, ExtraArgs={"ContentType": "audio/wav"})
             s3.put_object(Bucket=bucket, Key=report_key, Body=json.dumps(report), ContentType="application/json", CacheControl="no-store")
             _progress(job_id, "completed", "Master completed and verified", 100,
-                      outputAssets={"mix": mix_key, "master": master_key, "report": report_key, **stem_assets},
-                      metrics={"totalSeconds": report["timing"]["totalSeconds"], "integratedLufs": after.get("integrated_lufs"), "truePeakDb": after.get("true_peak_db")})
+                      outputAssets={"mix": mix_key, "master": master_key, "report": report_key, **stem_assets, **comparison_assets},
+                      metrics={"totalSeconds": report["timing"]["totalSeconds"], "integratedLufs": after.get("integrated_lufs"), "truePeakDb": after.get("true_peak_db"), "originalLufs": before.get("integrated_lufs"), "targetLufs": target})
     except Exception as exc:
         _progress(job_id, "failed", "Cloud processing failed", 0,
                   error={"code": "PROCESSING_FAILED", "message": str(exc)[:500]})
@@ -426,7 +437,7 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo", duration_second
     source_key = f"diagnostics/{job_id}/source.mp3"
     manifest_key = f"metadata/jobs/{job_id}.json"
     prefix = f"users/owner/jobs/{job_id}"
-    cleanup = [source_key, manifest_key, f"{prefix}/mix.wav", f"{prefix}/master.wav", f"{prefix}/report.json"] + [f"{prefix}/{name}.wav" for name in ("vocals","drums","bass","other")]
+    cleanup = [source_key, manifest_key, f"{prefix}/mix.wav", f"{prefix}/master.wav", f"{prefix}/report.json", f"{prefix}/original_match.wav", f"{prefix}/master_match.wav"] + [f"{prefix}/{name}.wav" for name in ("vocals","drums","bass","other")]
     worker_call_id = None
     try:
         with tempfile.TemporaryDirectory(prefix="finalmix-cloud-test-") as directory:
@@ -463,7 +474,7 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo", duration_second
                 "outputBitDepth": "24", "outputSampleRate": "source", "truePeakCeiling": -1.0}
             if fixture == 'arrangement':
                 settings['stemGains'] = {'vocals':1, 'drums':1.5, 'bass':-1.5, 'other':0}
-            manifest = {"id": job_id, "projectId": str(uuid.uuid4()), "ownerId": "owner",
+            manifest = {"diagnostic": True, "id": job_id, "projectId": str(uuid.uuid4()), "ownerId": "owner",
                 "inputAssetId": str(uuid.uuid4()), "referenceAssetIds": [], "idempotencyKey": job_id,
                 "state": "queued", "stage": "Synthetic cloud verification", "progress": 0,
                 "settings": settings, "createdAt": now, "updatedAt": now, "attempt": 1, "maxAttempts": 1}
@@ -509,6 +520,12 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo", duration_second
                 "changedSamples": changed, "noClipping": measured["clipped_samples"] == 0,
                 "truePeak": measured["true_peak_db"] is not None and measured["true_peak_db"] <= -0.95,
                 "browserUploadCors": cors_ok}
+            preview_levels = []
+            for label in ('original_match', 'master_match'):
+                preview_path = root / f'{label}.wav'
+                s3.download_file(bucket, f'{prefix}/{label}.wav', str(preview_path))
+                preview_levels.append(dsp.loudness(preview_path)['integrated_lufs'])
+            checks['matchedComparison'] = all(v is not None for v in preview_levels) and abs(preview_levels[0]-preview_levels[1]) <= .15
             if not all(checks.values()):
                 raise RuntimeError("Synthetic export checks failed: " + json.dumps(checks))
             separation_details = None

@@ -6,7 +6,7 @@ import { apiError } from '@/lib/api';
 import { getJson, signDownload } from '@/lib/r2';
 import { AssetManifest, JobManifest, assetManifestKey, jobManifestKey } from '@/lib/cloud-types';
 
-const kindSchema = z.enum(['original', 'mix', 'master', 'vocals', 'drums', 'bass', 'other', 'report']);
+const kindSchema = z.enum(['original_match', 'master_match', 'original', 'mix', 'master', 'vocals', 'drums', 'bass', 'other', 'report']);
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const kind = kindSchema.parse(request.nextUrl.searchParams.get('kind') ?? 'master');
     const download = request.nextUrl.searchParams.get('download') === '1';
     const job = await getJson<JobManifest>(jobManifestKey(id));
-    if (!job || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    if (!job || job.diagnostic || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
     const project = await liveProject(job.projectId);
     if (!project) return NextResponse.json({ error: 'This project has expired after 24 hours' }, { status: 410 });
     let key: string | undefined;

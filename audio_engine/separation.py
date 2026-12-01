@@ -3,7 +3,7 @@ import math
 import time
 import numpy as np
 from scipy.signal import resample_poly
-from . import dsp
+from . import dsp, vocal_mix
 
 NAMES = ('vocals', 'drums', 'bass', 'other')
 MODEL = 'htdemucs'
@@ -84,6 +84,12 @@ def remix(original, stems, sample_rate, strategy, requested=None):
         if analysis['bands']['presence'] > .45:
             processed = dsp.equalize(processed, sample_rate, 4500, -1.5, kind='high')
             reasons.append('Presence energy exceeds 45%; high shelf -1.5 dB (heuristic).')
+        if name == 'vocals':
+            processed, vocal_reasons = vocal_mix.process_vocal(processed, sample_rate)
+            reasons.extend(vocal_reasons)
+        elif name == 'other':
+            processed, unmask_reasons = vocal_mix.unmask(processed, stems['vocals'], sample_rate)
+            reasons.extend(unmask_reasons)
         delta = processed * 10**(gain/20) - stem
         result += delta * (0.5 if strategy == 'hybrid' else 1)
         decisions.extend(f'{name}: {reason}' for reason in reasons)
