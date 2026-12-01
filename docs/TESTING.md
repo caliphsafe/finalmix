@@ -39,3 +39,7 @@ These tests establish behavior, not professional sound quality.
 7. Loudness-matched owner listening review.
 8. Failure, cancellation, timeout and cleanup tests.
 9. Measured compute time, memory, storage and provider usage.
+# Project retention verification
+
+18 Python tests and 7 TypeScript contract/lifecycle tests pass, alongside typechecking and production build. Retention tests exercise the exact 24-hour boundary, first-completion timing, pagination, deletion of failed outputs, preservation of retryable source files, and cancel-before-delete ordering. Modal deployment also runs a private R2 marker test to verify that an expired object is deleted and an unexpired object is preserved. This does not replace interactive mobile/browser testing.
+

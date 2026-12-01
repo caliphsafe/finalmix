@@ -12,8 +12,9 @@ export async function GET(_: NextRequest, context: { params: Promise<{ id: strin
     const { id } = await context.params;
     const job = await getJson<JobManifest>(jobManifestKey(id));
     if (!job || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
-    if (!(await liveProject(job.projectId))) return NextResponse.json({ error: 'Project expired' }, { status: 410 });
-    return NextResponse.json({ job });
+    const project = await liveProject(job.projectId);
+    if (!project) return NextResponse.json({ error: 'Project expired' }, { status: 410 });
+    return NextResponse.json({ job, project });
   } catch (error) {
     return apiError(error);
   }
