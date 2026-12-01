@@ -409,13 +409,17 @@ def verify_connectivity():
 
 @app.function(image=image, secrets=[r2_secret, worker_secret], cpu=1,
               memory=1024, timeout=480, max_containers=1, retries=0)
-def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
+def audio_smoke_check(submit_url: str, strategy: str = "stereo", duration_seconds: int = 6,
+                      source_rate: int = 44100, fixture: str = "tone"):
     """Cloud-only synthetic MP3 -> HTTP dispatch -> callbacks -> signed WAV download."""
     import uuid
     import numpy as np
     import requests
     from datetime import datetime, timezone
     from audio_engine import dsp
+
+    if not 6 <= duration_seconds <= 30 or source_rate not in (44100, 48000) or fixture not in ('tone', 'arrangement'):
+        raise ValueError('Diagnostic input exceeds its bounded test envelope')
 
     s3, bucket = _r2(), os.environ["R2_BUCKET"]
     job_id = str(uuid.uuid4())
@@ -427,10 +431,20 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
     try:
         with tempfile.TemporaryDirectory(prefix="finalmix-cloud-test-") as directory:
             root = Path(directory)
-            sr = 44100
-            t = np.arange(sr * 6) / sr
-            envelope = np.minimum(1, t * 10) * np.minimum(1, (6-t) * 10)
+            sr = source_rate
+            t = np.arange(sr * duration_seconds) / sr
+            envelope = np.minimum(1, t * 10) * np.minimum(1, (duration_seconds-t) * 10)
             mono = envelope * (0.08*np.sin(2*np.pi*110*t) + 0.045*np.sin(2*np.pi*440*t))
+            if fixture == 'arrangement':
+                # Original generated fixture: bass, harmonic melody and percussive bursts.
+                rng = np.random.default_rng(43)
+                beat = np.mod(t, .5)
+                kick = .16*np.sin(2*np.pi*(55*beat + 18*(1-np.exp(-beat*30))))*np.exp(-beat*25)
+                hats = .025*rng.normal(size=len(t))*np.exp(-np.mod(t,.25)*120)
+                melody_frequency = np.array([220, 277.18, 329.63, 246.94])[(t//2).astype(int)%4]
+                phase = 2*np.pi*np.cumsum(melody_frequency)/sr
+                melody = .05*(np.sin(phase)+.35*np.sin(phase*2))*(.6+.4*np.sin(2*np.pi*2*t)**2)
+                mono = envelope*(mono*(.7+.3*np.sin(t*.5)**2)+kick+hats+melody)
             source = np.stack([mono, mono + envelope*0.01*np.sin(2*np.pi*660*t)], axis=1)
             wav, mp3 = root / "source.wav", root / "source.mp3"
             dsp.write_float(wav, source, sr)
@@ -447,6 +461,8 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
             now = datetime.now(timezone.utc).isoformat()
             settings = {"mode": "auto", "strategy": strategy, "style": "balanced",
                 "outputBitDepth": "24", "outputSampleRate": "source", "truePeakCeiling": -1.0}
+            if fixture == 'arrangement':
+                settings['stemGains'] = {'vocals':1, 'drums':1.5, 'bass':-1.5, 'other':0}
             manifest = {"id": job_id, "projectId": str(uuid.uuid4()), "ownerId": "owner",
                 "inputAssetId": str(uuid.uuid4()), "referenceAssetIds": [], "idempotencyKey": job_id,
                 "state": "queued", "stage": "Synthetic cloud verification", "progress": 0,
@@ -462,16 +478,20 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
             if accepted.status_code != 200:
                 raise RuntimeError(f"Signed job dispatch failed (HTTP {accepted.status_code})")
             worker_call_id = accepted.json()["callId"]
+            observed_stages = []
+            observation_started = time.monotonic()
             deadline = time.monotonic() + 360
             while time.monotonic() < deadline:
                 job = json.loads(s3.get_object(Bucket=bucket, Key=manifest_key)["Body"].read())
+                if not observed_stages or observed_stages[-1]['stage'] != job['stage']:
+                    observed_stages.append({'stage':job['stage'], 'elapsedSeconds':round(time.monotonic()-observation_started, 3)})
                 if job["state"] in ("completed", "failed"):
                     break
                 time.sleep(1)
             else:
                 raise RuntimeError("Synthetic cloud job timed out at state: " + str(job.get("state")) + "; stage: " + str(job.get("stage")))
             if job["state"] != "completed":
-                raise RuntimeError("Synthetic cloud audio processing failed; inspect worker logs")
+                raise RuntimeError("Synthetic cloud audio processing failed: " + str(job.get('error', {}).get('message', 'unknown worker error')))
             download = s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": f"{prefix}/master.wav"}, ExpiresIn=120)
             response = requests.get(download, timeout=15)
             if response.status_code != 200:
@@ -484,7 +504,7 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
             measured = dsp.analyze(decoded, rate, output)
             changed = decoded.shape == original.shape and float(np.max(np.abs(decoded-original))) > 1e-5
             checks = {"format": info["codec"] == "pcm_s24le", "bitDepth": info["bits"] == 24,
-                "sampleRate": rate == original_rate == 44100, "channels": info["channels"] == 2,
+                "sampleRate": rate == original_rate == source_rate, "channels": info["channels"] == 2,
                 "duration": abs(len(decoded)/rate - len(original)/original_rate) < 0.01,
                 "changedSamples": changed, "noClipping": measured["clipped_samples"] == 0,
                 "truePeak": measured["true_peak_db"] is not None and measured["true_peak_db"] <= -0.95,
@@ -499,9 +519,11 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
                     stem_path = root / f"{name}.wav"
                     s3.download_file(bucket, f"{prefix}/{name}.wav", str(stem_path))
                     stem_info = dsp.probe(stem_path)
-                    if stem_info["channels"] != 2 or abs(stem_info["duration"]-6) > .01:
+                    if stem_info["channels"] != 2 or stem_info['sample_rate'] != source_rate or abs(stem_info["duration"]-duration_seconds) > .01:
                         raise RuntimeError("Estimated stem integrity check failed")
-            return {"separation": separation_details, "checks": checks, "format": info, "integratedLufs": measured["integrated_lufs"],
+                if fixture == 'arrangement' and (not separation_details['remixEligible'] or not any('requested' in d or ': gain' in d for d in details['decisions'])):
+                    raise RuntimeError('Requested stem adjustments were not applied')
+            return {"observedStages":observed_stages, "fixture":fixture, "separation": separation_details, "checks": checks, "format": info, "integratedLufs": measured["integrated_lufs"],
                 "truePeakDb": measured["true_peak_db"], "processingSeconds": job.get("metrics", {}).get("totalSeconds"),
                 "scope": "Synthetic signal, not a real-music listening evaluation"}
     finally:
@@ -512,5 +534,6 @@ def audio_smoke_check(submit_url: str, strategy: str = "stereo"):
 
 
 @app.local_entrypoint()
-def verify_audio(submit_url: str, strategy: str = "stereo"):
-    print("FINALMIX_AUDIO_TEST=" + json.dumps(audio_smoke_check.remote(submit_url, strategy)))
+def verify_audio(submit_url: str, strategy: str = "stereo", duration_seconds: int = 6,
+                 source_rate: int = 44100, fixture: str = 'tone'):
+    print("FINALMIX_AUDIO_TEST=" + json.dumps(audio_smoke_check.remote(submit_url, strategy, duration_seconds, source_rate, fixture)))

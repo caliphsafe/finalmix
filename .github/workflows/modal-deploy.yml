@@ -58,3 +58,8 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Verify 30-second 48 kHz stem remix with actual gain adjustments
+        run: modal run -m cloud.modal_app::verify_audio --submit-url https://caliphsafe--final-mix-v3-submit.us-east.modal.run --strategy stems --duration-seconds 30 --source-rate 48000 --fixture arrangement
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}

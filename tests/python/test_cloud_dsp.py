@@ -1,9 +1,21 @@
 import unittest
+import tempfile
+from pathlib import Path
 import numpy as np
 from audio_engine import dsp
 
 
 class CloudDSPTests(unittest.TestCase):
+    def test_loudness_and_true_peak_of_calibrated_stereo_tone(self):
+        rate = 48000
+        tone = .1 * np.sin(2*np.pi*1000*np.arange(rate*3)/rate)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'tone.wav'
+            dsp.write_float(path, np.column_stack([tone, tone]), rate)
+            measured = dsp.loudness(path)
+        self.assertAlmostEqual(measured['integrated_lufs'], -20.05, delta=.1)
+        self.assertAlmostEqual(measured['true_peak_db'], -20, delta=.05)
+
     def test_analysis_uses_real_samples(self):
         rate = 48000
         t = np.arange(rate * 2) / rate
