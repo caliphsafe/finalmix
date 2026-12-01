@@ -41,5 +41,9 @@ These tests establish behavior, not professional sound quality.
 9. Measured compute time, memory, storage and provider usage.
 # Project retention verification
 
+Deployment results (2026-11-30): production UI commit `3367e47133c2b2c78c675245beb344abafb81c9f` is READY on finalmix.vercel.app. Independent CPU retention workflow [46555017799](https://github.com/caliphsafe/finalmix/actions/runs/46555017799) passed against private R2: expired object deleted, unexpired object preserved. The cleanup function is deployed with a 15-minute schedule. Stereo MP3-to-24-bit-WAV cloud checks also passed.
+
+Unresolved regression: workflow [46554131670](https://github.com/caliphsafe/finalmix/actions/runs/46554131670) deployed successfully but its GPU hybrid smoke test reached the 360-second observer deadline at `mixing` / `Applying measured corrective mixing decisions`. This run does not verify GPU reliability. The precise blocking operation is not established; do not attribute it to GPU capacity or to retention without further evidence. The smoke test canceled its worker and cleaned its diagnostic objects. A previous GPU smoke test passed; further per-stage timing and worker diagnostics are required. No additional GPU retries were launched for the retention change.
+
 18 Python tests and 7 TypeScript contract/lifecycle tests pass, alongside typechecking and production build. Retention tests exercise the exact 24-hour boundary, first-completion timing, pagination, deletion of failed outputs, preservation of retryable source files, and cancel-before-delete ordering. Modal deployment also runs a private R2 marker test to verify that an expired object is deleted and an unexpired object is preserved. This does not replace interactive mobile/browser testing.
 
