@@ -1,5 +1,11 @@
 # Changelog
 
+## Compressor silence repair
+
+- Reproduced the owner's 206.193-second recording failing all three export corrections at +1.12 dBTP.
+- Found negative roundoff in the RMS moving energy near silence. Its square root created NaNs; encoding those values caused invalid peak behavior. Clamp mathematical energy to zero before square root and reject non-finite mix, master and encoder input.
+- The same recording now passes engine regression at -14.0 LUFS / -2.37 dBTP, zero clipped samples and preserved duration. Three new silence/non-finite tests pass. Deployment and browser re-verification follow separately; no acceptance threshold was relaxed.
+
 ## 2026-12-01: Browser connection recovery
 
 - Added bounded, safe-read retries and explicit errors for interrupted connections, timeouts, expired sessions and non-JSON gateway responses. Render requests are never automatically retried.

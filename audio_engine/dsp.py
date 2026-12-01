@@ -83,6 +83,7 @@ def equalize(x,sr,frequency,gain,q=.707,kind='peak'):
     return signal.lfilter(np.array(b)/a[0],np.array(a)/a[0],x,axis=0)
 
 def mix(x,sr,settings,analysis):
+    if not np.isfinite(x).all(): raise ValueError('Mix input contains non-finite samples')
     y=x.copy(); decisions=[]; low=float(settings.get('low_db',0)); mid=float(settings.get('mid_db',0)); high=float(settings.get('high_db',0))
     if settings.get('auto_correct',True):
         if analysis['bands']['low_mid']>.30: mid-=min(2,(analysis['bands']['low_mid']-.30)*10); decisions.append('Reduced 250–500 Hz energy because it exceeded 30% of spectral energy; heuristic, review by ear.')
@@ -97,16 +98,21 @@ def mix(x,sr,settings,analysis):
         if width!=1: decisions.append(f'Mid/side width multiplier {width:.2f}')
     amount=float(settings.get('compression',0))
     if amount>0:
-        env=np.sqrt(ndimage.uniform_filter1d(np.mean(y*y,axis=1),max(1,int(sr*.02)),mode='nearest')+1e-20)
+        # A sliding floating-point sum can undershoot zero by roundoff when a
+        # signal transitions to silence. Energy is nonnegative by definition.
+        energy=ndimage.uniform_filter1d(np.mean(y*y,axis=1),max(1,int(sr*.02)),mode='nearest')
+        env=np.sqrt(np.maximum(energy,0)+1e-20)
         threshold=max(.05,float(np.percentile(env,70))); ratio=1+amount*2
         reduction=np.maximum(0,20*np.log10(env/threshold))*(1-1/ratio); reduction=ndimage.uniform_filter1d(reduction,max(1,int(sr*.01)),mode='nearest')
         y*=10**(-reduction[:,None]/20); decisions.append(f'Linked RMS compression, ratio {ratio:.2f}:1, measured threshold {db(threshold):.1f} dBFS; no makeup gain.')
     peak=float(np.max(np.abs(y)))
     if peak>10**(-3/20):
         gain=10**(-3/20)/peak; y*=gain; decisions.append(f'Mix headroom: {db(gain):.2f} dB attenuation.')
+    if not np.isfinite(y).all(): raise ValueError('Mix processing produced non-finite samples')
     return y,decisions
 
 def master(x,sr,target,ceiling,analysis):
+    if not np.isfinite(x).all(): raise ValueError('Master input contains non-finite samples')
     measured=analysis.get('integrated_lufs'); decisions=[]
     if measured is None: return x.copy(),['Silence: loudness gain bypassed.']
     gain_db=float(np.clip(target-measured,-18,12)); y=x*10**(gain_db/20)
@@ -121,6 +127,7 @@ def master(x,sr,target,ceiling,analysis):
     return y,decisions
 
 def export_audio(x,sr,destination,settings,cancel=None):
+    if not np.isfinite(x).all(): raise ValueError('Cannot export non-finite audio samples')
     destination=Path(destination); source=destination.parent/'export-source.wav'; write_float(source,x,sr)
     rate=int(settings.get('sample_rate') or sr); depth=int(settings.get('bit_depth',24)); fmt=settings.get('format','wav'); codec={16:'pcm_s16le',24:'pcm_s24le',32:'pcm_f32le'}[depth]
     args=['ffmpeg','-v','error','-y','-i',str(source),'-map','0:a:0','-ar',str(rate)]
