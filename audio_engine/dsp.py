@@ -8,13 +8,17 @@ MAX_SECONDS=600
 MAX_BYTES=150*1024*1024
 
 def run(command,cancel=None,timeout=600):
+    # Cloud jobs must never wait for console input or spawn a host-sized filter pool.
+    command = list(command)
+    if Path(command[0]).name == 'ffmpeg':
+        command[1:1] = ['-nostdin', '-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1']
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-        p=subprocess.Popen(command,stdout=stdout,stderr=stderr)
+        p=subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=stdout,stderr=stderr)
         import time
         start=time.monotonic()
         while p.poll() is None:
             if (cancel and cancel.is_set()) or time.monotonic()-start>timeout:
-                p.kill(); p.wait(); raise RuntimeError('Processing cancelled' if cancel and cancel.is_set() else 'Processing timed out')
+                p.kill(); p.wait(); raise RuntimeError('Processing cancelled' if cancel and cancel.is_set() else f'{Path(command[0]).name} exceeded its {timeout:.0f}-second operation limit')
             time.sleep(.05)
         stdout.seek(0); stderr.seek(0); out,err=stdout.read(),stderr.read().decode(errors='replace')
         if p.returncode: raise RuntimeError(err[-1800:] or 'Audio subprocess failed')
@@ -48,7 +52,8 @@ def finite(value):
     except (TypeError,ValueError): return None
 
 def loudness(path,cancel=None):
-    _,err=run(['ffmpeg','-hide_banner','-nostats','-protocol_whitelist','file,pipe','-format_whitelist','mp3,wav,flac,aiff,mov,ogg','-i',str(path),'-af','loudnorm=I=-14:TP=-1:LRA=11:print_format=json','-f','null','-'],cancel)
+    duration = probe(path, cancel)['duration']
+    _,err=run(['ffmpeg','-hide_banner','-nostats','-protocol_whitelist','file,pipe','-format_whitelist','mp3,wav,flac,aiff,mov,ogg','-i',str(path),'-af','loudnorm=I=-14:TP=-1:LRA=11:print_format=json','-f','null','-'],cancel,timeout=max(30, min(180, duration * .5 + 20)))
     matches=re.findall(r'\{\s*"input_i".*?\}',err,re.S)
     if not matches: raise ValueError('Loudness measurement failed')
     d=json.loads(matches[-1]); return {'integrated_lufs':finite(d['input_i']),'true_peak_db':finite(d['input_tp']),'loudness_range_lu':finite(d['input_lra'])}

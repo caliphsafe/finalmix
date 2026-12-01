@@ -212,10 +212,14 @@ def run_pipeline(payload: dict):
             if style == "clean": engine_settings.update(mid_db=-0.4, high_db=0.25)
 
             _progress(job_id, "mixing", "Applying measured corrective mixing decisions", 38)
-            mixed, mix_decisions = dsp.mix(mixing_input, sample_rate, engine_settings, dsp.analyze(mixing_input, sample_rate))
+            mixing_analysis = dsp.analyze(mixing_input, sample_rate)
+            _progress(job_id, "mixing", "Stem blend measured; applying corrective EQ and dynamics", 42)
+            mixed, mix_decisions = dsp.mix(mixing_input, sample_rate, engine_settings, mixing_analysis)
             mix_path = root / "mix.wav"
             dsp.write_float(mix_path, mixed, sample_rate)
+            _progress(job_id, "mixing", "Mix rendered; verifying mix loudness and true peak", 48)
             mix_analysis = dsp.analyze(mixed, sample_rate, mix_path)
+            _progress(job_id, "mixing", "Mix loudness and true peak verified", 56)
 
             target = settings.get("targetLufs")
             if target is None:

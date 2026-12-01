@@ -11,6 +11,8 @@ MODEL = 'htdemucs'
 def separate(samples, sample_rate):
     # Imported only in the GPU image. No user audio is sent to a model API.
     import torch
+    # CPU post-processing shares two reserved cores with GPU inference.
+    torch.set_num_threads(2)
     from demucs.pretrained import get_model
     from demucs.apply import apply_model
     if len(samples) / sample_rate > 300:
