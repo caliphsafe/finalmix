@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { liveProject } from '@/lib/project-lifecycle';
 import { z } from 'zod';
 import { requireOwner } from '@/lib/auth';
 import { apiError } from '@/lib/api';
@@ -12,6 +13,7 @@ export async function POST(request: NextRequest) {
     const { assetId } = completeUploadSchema.parse(await request.json());
     const asset = await getJson<AssetManifest>(assetManifestKey(assetId));
     if (!asset || asset.ownerId !== ownerId) return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
+    if (asset.state === 'deleted' || !(await liveProject(asset.projectId))) return NextResponse.json({ error: 'Upload removed or expired' }, { status: 410 });
     if (asset.state === 'ready') return NextResponse.json({ asset });
     const object = await inspectObject(asset.objectKey);
     if (object.ContentLength !== asset.bytes || object.ContentType !== asset.contentType) {

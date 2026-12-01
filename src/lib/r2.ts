@@ -30,12 +30,12 @@ export async function signUpload(key: string, contentType: string, bytes: number
   }), { expiresIn: env.R2_SIGNED_URL_TTL_SECONDS });
 }
 
-export async function signDownload(key: string, filename?: string) {
+export async function signDownload(key: string, filename?: string, ttl = 600) {
   return getSignedUrl(client(), new GetObjectCommand({
     Bucket: env.R2_BUCKET,
     Key: key,
     ResponseContentDisposition: filename ? `attachment; filename="${filename.replace(/["\\\r\n]/g, '_')}"` : undefined,
-  }), { expiresIn: Math.min(env.R2_SIGNED_URL_TTL_SECONDS, 600) });
+  }), { expiresIn: Math.max(1, Math.min(env.R2_SIGNED_URL_TTL_SECONDS, 600, ttl)) });
 }
 
 export async function inspectObject(key: string) {
@@ -66,11 +66,14 @@ export async function getJson<T>(key: string): Promise<T | null> {
   }
 }
 
-export async function listKeys(prefix: string, limit = 100) {
-  const result = await client().send(new ListObjectsV2Command({
-    Bucket: env.R2_BUCKET,
-    Prefix: prefix,
-    MaxKeys: Math.min(limit, 100),
-  }));
-  return (result.Contents ?? []).map((entry) => ({ key: entry.Key!, bytes: entry.Size ?? 0, updatedAt: entry.LastModified?.toISOString() }));
+export async function listKeys(prefix: string) {
+  const entries: {key: string; bytes: number; updatedAt?: string}[] = [];
+  let token: string | undefined;
+  do {
+    const result = await client().send(new ListObjectsV2Command({ Bucket: env.R2_BUCKET,
+      Prefix: prefix, MaxKeys: 1000, ContinuationToken: token }));
+    entries.push(...(result.Contents ?? []).map(entry => ({key: entry.Key!, bytes: entry.Size ?? 0, updatedAt: entry.LastModified?.toISOString()})));
+    token = result.IsTruncated ? result.NextContinuationToken : undefined;
+  } while (token);
+  return entries;
 }

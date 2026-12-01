@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { liveProject } from '@/lib/project-lifecycle';
+import { ProjectManifest, projectManifestKey } from '@/lib/cloud-types';
 import { z } from 'zod';
 import { verifyWorkerSignature } from '@/lib/modal';
 import { getJson, putJson } from '@/lib/r2';
@@ -23,6 +25,8 @@ export async function POST(request: NextRequest) {
     const input = schema.parse(JSON.parse(body));
     const job = await getJson<JobManifest>(jobManifestKey(input.jobId));
     if (!job) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    const project = await getJson<ProjectManifest>(projectManifestKey(job.projectId));
+    if (project && !(await liveProject(job.projectId))) return NextResponse.json({ accepted: false, cancel: true }, { status: 410 });
     if (['completed', 'canceled', 'failed'].includes(job.state)) return NextResponse.json({ accepted: false, cancel: true }, { status: 409 });
     if (job.state === 'cancel_requested' && input.state !== 'canceled') return NextResponse.json({ accepted: false, cancel: true }, { status: 409 });
     if (input.progress < job.progress && input.state !== 'failed') return NextResponse.json({ error: 'Progress cannot move backwards' }, { status: 409 });

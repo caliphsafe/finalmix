@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { savedProjects } from '@/lib/retention';
+import { storedJobs } from '@/lib/project-lifecycle';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireOwner } from '@/lib/auth';
@@ -15,7 +17,7 @@ export async function GET() {
     const projects = (await Promise.all(keys.map(({ key }) => getJson<ProjectManifest>(key))))
       .filter((project): project is ProjectManifest => Boolean(project))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return NextResponse.json({ projects });
+    return NextResponse.json({ projects: savedProjects(projects, await storedJobs()) });
   } catch (error) {
     return apiError(error);
   }

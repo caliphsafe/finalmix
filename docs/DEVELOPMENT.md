@@ -42,3 +42,11 @@ The original audit matrix below is historical.
 | Stripe | Deferred by product decision | No payment code or live billing |
 
 Next: connect R2, connect Modal, process an authorized MP3, independently verify the output, then conduct a loudness-matched listening review.
+# Temporary project lifecycle
+
+Uploads are staging sessions, not saved projects. Only successful renders appear in the project selector. The first completion establishes a fixed 24-hour window; expired sessions cannot issue new jobs or signed downloads. Existing failed attempts no longer appear as saved projects. Attempt metadata is temporarily retained to preserve error visibility and daily processing limits.
+
+Physical deletion is scheduled every 15 minutes on Modal CPU, not GPU. During healthy operation deletion follows expiry by up to one sweep interval plus execution time. Outages can delay deletion; access remains expiry-gated. Cleanup errors surface in Modal logs. Deployment workflow runs an immediate sweep. Downloads already on a user's device cannot be revoked.
+
+This task consumes a small amount of existing Modal CPU credit and R2 operations, with no new paid service or plan. It is bounded to one container, 300 seconds, no retries. No recurring cost estimate is asserted without measurement.
+

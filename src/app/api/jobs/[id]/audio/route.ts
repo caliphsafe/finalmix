@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { liveProject } from '@/lib/project-lifecycle';
 import { z } from 'zod';
 import { requireOwner } from '@/lib/auth';
 import { apiError } from '@/lib/api';
@@ -15,6 +16,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const download = request.nextUrl.searchParams.get('download') === '1';
     const job = await getJson<JobManifest>(jobManifestKey(id));
     if (!job || job.ownerId !== ownerId) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
+    const project = await liveProject(job.projectId);
+    if (!project) return NextResponse.json({ error: 'This project has expired after 24 hours' }, { status: 410 });
     let key: string | undefined;
     let filename = `finalmix-${kind}.${kind === 'report' ? 'json' : 'wav'}`;
     if (kind === 'original') {
@@ -25,7 +28,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       key = job.outputAssets?.[kind];
     }
     if (!key || !key.startsWith('users/owner/')) return NextResponse.json({ error: 'Audio is not available' }, { status: 404 });
-    return NextResponse.json({ url: await signDownload(key, download ? filename : undefined), expiresIn: 600 });
+    const ttl = Math.max(1, Math.min(600, Math.floor((Date.parse(project.expiresAt) - Date.now()) / 1000)));
+    return NextResponse.json({ url: await signDownload(key, download ? filename : undefined, ttl), expiresIn: ttl });
   } catch (error) {
     return error instanceof z.ZodError
       ? NextResponse.json({ error: 'Unknown audio output' }, { status: 422 })

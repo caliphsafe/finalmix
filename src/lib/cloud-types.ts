@@ -20,6 +20,7 @@ export interface AssetManifest {
 }
 
 export interface ProjectManifest {
+  expiresAt?: string;
   id: string;
   ownerId: 'owner';
   name: string;

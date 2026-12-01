@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { liveProject } from '@/lib/project-lifecycle';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireOwner } from '@/lib/auth';
@@ -21,7 +22,9 @@ async function allJobs() {
 export async function GET() {
   try {
     await requireOwner();
-    return NextResponse.json({ jobs: await allJobs() });
+    const jobs = await allJobs();
+    const visible = await Promise.all(jobs.map(async job => await liveProject(job.projectId) ? job : null));
+    return NextResponse.json({ jobs: visible.filter(Boolean) });
   } catch (error) {
     return apiError(error);
   }
@@ -33,7 +36,7 @@ export async function POST(request: NextRequest) {
     if (!infrastructure.processingEnabled) return NextResponse.json({ error: 'Cloud processing is administratively suspended' }, { status: 503 });
     const input = createJobSchema.parse(await request.json());
     const [project, source, jobs] = await Promise.all([
-      getJson<ProjectManifest>(projectManifestKey(input.projectId)),
+      liveProject(input.projectId),
       getJson<AssetManifest>(assetManifestKey(input.inputAssetId)),
       allJobs(),
     ]);

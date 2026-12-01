@@ -1,5 +1,15 @@
 # Changelog
 
+## 24-hour projects and removable uploads
+
+- Uploads use temporary sessions. Saved projects require a completed render; existing failed-only projects are excluded.
+- Projects expire 24 hours after their first successful render. Revisions do not extend retention. Unfinished sessions expire 24 hours after creation.
+- Signed download URLs stop at project expiry. A bounded CPU-only Modal task sweeps every 15 minutes, removes audio and metadata, and cancels expired active jobs first.
+- Failed/canceled partial output files are removed on each sweep; source files remain retryable until session expiry.
+- Remove/Replace deletes unused uploads. Originals used by completed mixes remain available for comparison until expiry, with an explicit UI message.
+- Paginated storage scans prevent cleanup from silently stopping after 100 objects.
+- Added boundary, pagination, failed-output and cancel-before-delete tests. Browser interaction verification remains outstanding.
+
 ## Stem milestone / export reliability
 
 - Verify actual encoded WAV peak, duration, channels, bit depth and sample rate; bounded attenuation/re-render for overshoot.

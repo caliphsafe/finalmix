@@ -58,6 +58,67 @@ def _r2():
     )
 
 
+@app.function(image=image, secrets=[r2_secret], schedule=modal.Period(minutes=15),
+              cpu=0.25, memory=256, timeout=300, max_containers=1, retries=0)
+def cleanup_expired():
+    from audio_engine.retention import cleanup
+    return cleanup(_r2(), os.environ['R2_BUCKET'],
+                   lambda call_id: modal.FunctionCall.from_id(call_id).cancel())
+
+
+@app.local_entrypoint()
+def run_cleanup():
+    print('FINALMIX_CLEANUP=' + json.dumps(cleanup_expired.remote()))
+
+
+@app.function(image=image, secrets=[r2_secret], cpu=0.25, memory=256,
+              timeout=300, max_containers=1, retries=0)
+def retention_smoke_check():
+    import uuid
+    from datetime import datetime, timezone, timedelta
+    from audio_engine.retention import cleanup
+    s3, bucket = _r2(), os.environ['R2_BUCKET']
+    keys = []
+    expired_audio = live_audio = None
+    try:
+        for expired in (True, False):
+            pid, aid, jid = (str(uuid.uuid4()) for _ in range(3))
+            date = (datetime.now(timezone.utc) - timedelta(days=2 if expired else 0)).isoformat()
+            audio_key = f'users/owner/assets/{aid}/source.wav'
+            if expired: expired_audio = audio_key
+            else: live_audio = audio_key
+            records = {
+                f'metadata/projects/{pid}.json': {'id':pid, 'ownerId':'owner', 'name':'Retention verification', 'createdAt':date, 'updatedAt':date},
+                f'metadata/assets/{aid}.json': {'id':aid, 'projectId':pid, 'state':'ready'},
+                f'metadata/jobs/{jid}.json': {'id':jid, 'projectId':pid, 'ownerId':'owner', 'inputAssetId':aid,
+                    'referenceAssetIds':[], 'idempotencyKey':jid, 'settings':{'mode':'verification', 'style':'retention'},
+                    'state':'completed', 'stage':'Retention verification', 'progress':100,
+                    'attempt':1, 'maxAttempts':1, 'createdAt':date, 'updatedAt':date},
+                audio_key: {'syntheticRetentionMarker':True},
+            }
+            for key, value in records.items():
+                keys.append(key)
+                s3.put_object(Bucket=bucket, Key=key, Body=json.dumps(value))
+        result = cleanup(s3, bucket, lambda call_id: modal.FunctionCall.from_id(call_id).cancel())
+        s3.head_object(Bucket=bucket, Key=live_audio)
+        try:
+            s3.head_object(Bucket=bucket, Key=expired_audio)
+        except Exception as exc:
+            if str(getattr(exc, 'response', {}).get('Error', {}).get('Code')) not in ('404', 'NoSuchKey'):
+                raise
+        else:
+            raise RuntimeError('Expired retention marker still exists')
+        return {**result, 'expiredObjectDeleted':True, 'unexpiredObjectPreserved':True}
+    finally:
+        for key in keys:
+            s3.delete_object(Bucket=bucket, Key=key)
+
+
+@app.local_entrypoint()
+def verify_retention():
+    print('FINALMIX_RETENTION_TEST=' + json.dumps(retention_smoke_check.remote()))
+
+
 def _signature(body: str, timestamp: str) -> str:
     message = f"{timestamp}.{body}".encode()
     return hmac.new(os.environ["MODAL_WEBHOOK_SECRET"].encode(), message, hashlib.sha256).hexdigest()

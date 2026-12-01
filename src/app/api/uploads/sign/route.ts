@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { liveProject } from '@/lib/project-lifecycle';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireOwner } from '@/lib/auth';
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
     if (input.bytes > env.FINALMIX_MAX_UPLOAD_BYTES) {
       return NextResponse.json({ error: `File exceeds the ${Math.floor(env.FINALMIX_MAX_UPLOAD_BYTES / 1024 / 1024)} MB limit` }, { status: 413 });
     }
-    const project = await getJson<ProjectManifest>(projectManifestKey(input.projectId));
+    const project = await liveProject(input.projectId);
     if (!project || project.ownerId !== ownerId) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
 
     const id = randomUUID();
