@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-01: Browser connection recovery
+
+- Added bounded, safe-read retries and explicit errors for interrupted connections, timeouts, expired sessions and non-JSON gateway responses. Render requests are never automatically retried.
+- Retained render idempotency across lost responses and recovered accepted jobs before allowing another attempt.
+- Made polling serial and abortable, added incomplete-upload retry, normalized mobile file MIME labels, and restored saved rendering settings when reopening an attempt.
+- Added native authenticated download links, fresh playback-link recovery and visible media errors. Audio still transfers directly from R2.
+- Removed repeated full job scans from history loading. Added ten transport/lifecycle regression tests and a bounded production storage network audit.
+- Full authenticated browser upload/render/playback/download verification is in progress. These repairs do not establish the exact cause of the user's original generic Load failed message.
+
 ## Abandoned job reservations
 
 - Recovered one real job stuck in evaluating for 184.5 minutes. Provider cancellation and a conditional R2 update succeeded; no active reservations remained.

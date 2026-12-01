@@ -29,7 +29,16 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     }
     if (!key || !key.startsWith('users/owner/')) return NextResponse.json({ error: 'Audio is not available' }, { status: 404 });
     const ttl = Math.max(1, Math.min(600, Math.floor((Date.parse(project.expiresAt) - Date.now()) / 1000)));
-    return NextResponse.json({ url: await signDownload(key, download ? filename : undefined, ttl), expiresIn: ttl });
+    const url = await signDownload(key, download ? filename : undefined, ttl);
+    // A real link preserves the user's download gesture on mobile. Only the small
+    // authorized redirect passes through Vercel; audio still comes directly from R2.
+    if (download && request.nextUrl.searchParams.get('redirect') === '1') {
+      const response = NextResponse.redirect(url, 307);
+      response.headers.set('Cache-Control', 'private, no-store');
+      response.headers.set('Referrer-Policy', 'no-referrer');
+      return response;
+    }
+    return NextResponse.json({ url, expiresIn: ttl }, { headers: {'Cache-Control':'private, no-store'} });
   } catch (error) {
     return error instanceof z.ZodError
       ? NextResponse.json({ error: 'Unknown audio output' }, { status: 422 })

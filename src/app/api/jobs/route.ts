@@ -24,7 +24,12 @@ export async function GET() {
   try {
     await requireOwner();
     const jobs = await allJobs();
-    const visible = await Promise.all(jobs.map(async job => await liveProject(job.projectId) ? job : null));
+    // Reuse one job snapshot and read each project once, instead of rescanning
+    // every job for every history row on every refresh.
+    const projectIds = [...new Set(jobs.map(job=>job.projectId))];
+    const projects = await Promise.all(projectIds.map(id=>liveProject(id,jobs)));
+    const liveIds = new Set(projects.filter(Boolean).map(project=>project!.id));
+    const visible = jobs.filter(job=>liveIds.has(job.projectId));
     return NextResponse.json({ jobs: visible.filter(Boolean) });
   } catch (error) {
     return apiError(error);

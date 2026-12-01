@@ -43,6 +43,14 @@ These tests establish behavior, not professional sound quality.
 7. Loudness-matched owner listening review.
 8. Failure, cancellation, timeout and cleanup tests.
 9. Measured compute time, memory, storage and provider usage.
+# Browser recovery regression tests (2026-12-01)
+
+24 TypeScript tests pass, including ten new cases for Safari-style network rejection, lost render responses without mutation retries, HTML gateway failures, active-job recovery metadata, session expiry, timeouts, cancellation, empty mobile MIME types, overlapping polls and late results after changing jobs. Typechecking and production build pass. Local Python tests initially lack Modal after runtime restart; GitHub's pinned Python test environment remains the deployment gate.
+
+Production network audit uses one disposable eight-byte marker, signed PUT/GET, origin-specific CORS preflight, byte-range retrieval, unsigned access rejection and unauthenticated API rejection. It never downloads customer audio or logs credentials/signed URLs. Its first run flagged preflight because the test accepted only HTTP 200; the follow-up accepts valid 200/204 and records the returned allow headers. Do not interpret that first flag alone as a confirmed bucket configuration fault.
+
+Authenticated production browser testing is in progress, and must verify actual upload, render, history, playback and downloaded WAV integrity before being marked passed.
+
 # Project retention verification
 
 ## Hybrid recovery verification

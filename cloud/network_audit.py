@@ -31,7 +31,9 @@ def audit():
     try:
         put = s3.generate_presigned_url('put_object',Params={'Bucket':bucket,'Key':key,'ContentType':'audio/wav'},ExpiresIn=120)
         status,headers,_ = request(put,'OPTIONS',{'Origin':origin,'Access-Control-Request-Method':'PUT','Access-Control-Request-Headers':'content-type'})
-        checks['uploadPreflight'] = status==200 and headers.get('Access-Control-Allow-Origin')==origin and 'PUT' in headers.get('Access-Control-Allow-Methods','')
+        preflight = {'status':status, 'allowOrigin':headers.get('Access-Control-Allow-Origin'),
+            'allowMethods':headers.get('Access-Control-Allow-Methods'), 'allowHeaders':headers.get('Access-Control-Allow-Headers')}
+        checks['uploadPreflight'] = status in (200,204) and headers.get('Access-Control-Allow-Origin')==origin and 'PUT' in headers.get('Access-Control-Allow-Methods','') and ('content-type' in headers.get('Access-Control-Allow-Headers','').lower() or headers.get('Access-Control-Allow-Headers')=='*')
         status,_,_ = request(put,'PUT',{'Origin':origin,'Content-Type':'audio/wav'},b'FM-AUDIT')
         checks['signedPut'] = status in (200,204)
         get = s3.generate_presigned_url('get_object',Params={'Bucket':bucket,'Key':key},ExpiresIn=120)
@@ -54,7 +56,7 @@ def audit():
                 if age<86400:
                     recent.append({'state':job['state'],'progress':job['progress'],
                         'errorCode':(job.get('error') or {}).get('code'),'ageMinutes':round(age/60,1)})
-        return {'checks':checks,'recentJobs':recent}
+        return {'checks':checks,'uploadPreflight':preflight,'recentJobs':recent}
     finally:
         s3.delete_object(Bucket=bucket,Key=key)
 

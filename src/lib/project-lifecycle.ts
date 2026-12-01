@@ -8,9 +8,9 @@ export async function storedJobs() {
   return (await Promise.all(keys.map(({ key }) => getJson<JobManifest>(key))))
     .filter((job): job is JobManifest => Boolean(job));
 }
-export async function liveProject(id: string) {
+export async function liveProject(id: string, knownJobs?: JobManifest[]) {
   const project = await getJson<ProjectManifest>(projectManifestKey(id));
   if (!project) return null;
-  const expires = projectExpiry(project, await storedJobs());
+  const expires = projectExpiry(project, knownJobs ?? await storedJobs());
   return expires > Date.now() ? { ...project, expiresAt: new Date(expires).toISOString() } : null;
 }
