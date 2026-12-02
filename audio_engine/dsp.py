@@ -1,6 +1,6 @@
-"""Measured, conservative stereo DSP; float64 working arrays."""
+"""Measured stereo DSP; V4 premaster preparation preserves the verified V3 export path."""
 from __future__ import annotations
-import json, math, re, subprocess, tempfile
+import json, math, re, subprocess, tempfile, os
 from pathlib import Path
 import numpy as np
 from scipy import signal, ndimage
@@ -8,11 +8,10 @@ MAX_SECONDS=600
 MAX_BYTES=150*1024*1024
 
 def run(command,cancel=None,timeout=600):
-    # Cloud jobs must never wait for console input or spawn a host-sized filter pool.
-    command = list(command)
-    if Path(command[0]).name == 'ffmpeg':
-        command[1:1] = ['-nostdin', '-filter_threads', '1', '-filter_complex_threads', '1', '-threads', '1']
-    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+    command=list(command)
+    if Path(command[0]).name=='ffmpeg':
+        command[1:1]=['-nostdin','-filter_threads','1','-filter_complex_threads','1','-threads','1']
+    with tempfile.TemporaryFile() as stdout,tempfile.TemporaryFile() as stderr:
         p=subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=stdout,stderr=stderr)
         import time
         start=time.monotonic()
@@ -52,8 +51,8 @@ def finite(value):
     except (TypeError,ValueError): return None
 
 def loudness(path,cancel=None):
-    duration = probe(path, cancel)['duration']
-    _,err=run(['ffmpeg','-hide_banner','-nostats','-protocol_whitelist','file,pipe','-format_whitelist','mp3,wav,flac,aiff,mov,ogg','-i',str(path),'-af','loudnorm=I=-14:TP=-1:LRA=11:print_format=json','-f','null','-'],cancel,timeout=max(30, min(180, duration * .5 + 20)))
+    duration=probe(path,cancel)['duration']
+    _,err=run(['ffmpeg','-hide_banner','-nostats','-protocol_whitelist','file,pipe','-format_whitelist','mp3,wav,flac,aiff,mov,ogg','-i',str(path),'-af','loudnorm=I=-14:TP=-1:LRA=11:print_format=json','-f','null','-'],cancel,timeout=max(30,min(180,duration*.5+20)))
     matches=re.findall(r'\{\s*"input_i".*?\}',err,re.S)
     if not matches: raise ValueError('Loudness measurement failed')
     d=json.loads(matches[-1]); return {'integrated_lufs':finite(d['input_i']),'true_peak_db':finite(d['input_tp']),'loudness_range_lu':finite(d['input_lra'])}
@@ -74,13 +73,8 @@ def analyze(x,sr,path=None,cancel=None):
 
 def equalize(x,sr,frequency,gain,q=.707,kind='peak'):
     if abs(gain)<.001 or frequency>=sr*.45: return x
-    A=10**(gain/40); w=2*np.pi*frequency/sr; c=np.cos(w); s=np.sin(w); alpha=s/(2*q)
-    if kind=='peak': b=[1+alpha*A,-2*c,1-alpha*A]; a=[1+alpha/A,-2*c,1-alpha/A]
-    else:
-        beta=2*np.sqrt(A)*alpha
-        if kind=='low': b=[A*((A+1)-(A-1)*c+beta),2*A*((A-1)-(A+1)*c),A*((A+1)-(A-1)*c-beta)]; a=[(A+1)+(A-1)*c+beta,-2*((A-1)+(A+1)*c),(A+1)+(A-1)*c-beta]
-        else: b=[A*((A+1)+(A-1)*c+beta),-2*A*((A-1)+(A+1)*c),A*((A+1)+(A-1)*c-beta)]; a=[(A+1)-(A-1)*c+beta,2*((A-1)-(A+1)*c),(A+1)-(A-1)*c-beta]
-    return signal.lfilter(np.array(b)/a[0],np.array(a)/a[0],x,axis=0)
+    from .engine_v4 import eq
+    return eq(x,sr,frequency,gain,q,kind)
 
 def mix(x,sr,settings,analysis):
     if not np.isfinite(x).all(): raise ValueError('Mix input contains non-finite samples')
@@ -93,8 +87,8 @@ def mix(x,sr,settings,analysis):
         if analysis['bands']['low_mid']>.30: mid-=min(2,(analysis['bands']['low_mid']-.30)*10); decisions.append('Reduced 250–500 Hz energy because it exceeded 30% of spectral energy; heuristic, review by ear.')
         if analysis['bands']['presence']>.45: high-=1.5; decisions.append('Gentle high shelf cut: presence-band energy exceeded 45%; heuristic, review by ear.')
     for f,g,k in [(140,low,'low'),(350,mid,'peak'),(4500,high,'high')]:
-        y=equalize(y,sr,f,float(np.clip(g,-6,6)),kind=k)
-        if abs(g)>.001: decisions.append(f'{k} EQ at {f} Hz: {g:+.2f} dB')
+        g=float(np.clip(g,-6,6)); y=equalize(y,sr,f,g,kind=k)
+        if abs(g)>.001 and f<sr*.45: decisions.append(f'{k} EQ at {f} Hz: {g:+.2f} dB')
     width=float(settings.get('width',1))
     if y.shape[1]==2:
         if analysis['phase_correlation']<0 and width>1: width=1; decisions.append('Declined widening because input correlation is negative.')
@@ -102,25 +96,26 @@ def mix(x,sr,settings,analysis):
         if width!=1: decisions.append(f'Mid/side width multiplier {width:.2f}')
     amount=float(settings.get('compression',0))
     if amount>0:
-        # A sliding floating-point sum can undershoot zero by roundoff when a
-        # signal transitions to silence. Energy is nonnegative by definition.
-        energy=ndimage.uniform_filter1d(np.mean(y*y,axis=1),max(1,int(sr*.02)),mode='nearest')
-        env=np.sqrt(np.maximum(energy,0)+1e-20)
+        energy=ndimage.uniform_filter1d(np.mean(y*y,axis=1),max(1,int(sr*.02)),mode='nearest'); env=np.sqrt(np.maximum(energy,0)+1e-20)
         threshold=max(.05,float(np.percentile(env,70))); ratio=1+amount*2
         reduction=np.maximum(0,20*np.log10(env/threshold))*(1-1/ratio); reduction=ndimage.uniform_filter1d(reduction,max(1,int(sr*.01)),mode='nearest')
         y*=10**(-reduction[:,None]/20); decisions.append(f'Linked RMS compression, ratio {ratio:.2f}:1, measured threshold {db(threshold):.1f} dBFS; no makeup gain.')
+    if os.environ.get('FINALMIX_ENGINE','v4')!='v3' and settings.get('auto_correct',True) and x.size<=30_000_000:
+        from .mastering_v4 import prepare
+        from .engine_v4 import VERSION
+        y,logs=prepare(y,sr,{**settings,'width':width})
+        decisions.append(f'Engine {VERSION}; adaptive premaster preparation')
+        decisions.extend('Premaster: '+json.dumps(log,sort_keys=True) for log in logs)
     peak=float(np.max(np.abs(y)))
     if peak>10**(-3/20):
         gain=10**(-3/20)/peak; y*=gain; decisions.append(f'Mix headroom: {db(gain):.2f} dB attenuation.')
     if not np.isfinite(y).all(): raise ValueError('Mix processing produced non-finite samples')
     return y,decisions
 
-def mastering_target(style, original):
-    """Aesthetic goals, bounded by measured dynamics; never a quality score."""
+def mastering_target(style,original):
     base={'clean':-12.,'balanced':-11.,'warm':-11.,'punchy':-10.,'loud':-9.,'wide':-11.}.get(style,-11.)
     if original.get('crest_db',0)>18: base-=2
     measured=original.get('integrated_lufs')
-    # Preserve already-loud material within a conservative automatic upper bound.
     if measured is not None: base=max(base,min(float(measured),-9.))
     return base
 
@@ -128,31 +123,18 @@ def master(x,sr,target,ceiling,analysis):
     if not np.isfinite(x).all(): raise ValueError('Master input contains non-finite samples')
     measured=analysis.get('integrated_lufs'); decisions=[]
     if measured is None: return x.copy(),['Silence: loudness gain bypassed.']
-    if not math.isfinite(target) or not -24<=target<=-6 or not -12<=ceiling<=-.1:
-        raise ValueError('Invalid mastering target or ceiling')
+    if not math.isfinite(target) or not -24<=target<=-6 or not -12<=ceiling<=-.1: raise ValueError('Invalid mastering target or ceiling')
     peak=analysis.get('true_peak_db')
     if peak is None: peak=db(np.max(np.abs(x)))
-    requested=float(np.clip(target-measured,-18,18))
-    # No more than 5 dB of predicted peak reduction; dense material is bounded
-    # further by its measured crest factor. Do not force loudness at any cost.
-    allowance=min(5.,max(1.,analysis.get('crest_db',12)/3))
-    gain_db=min(requested,ceiling-peak+allowance)
-    if gain_db<requested-.01:
-        decisions.append('Loudness goal reduced to bound predicted peak limiting; target may not be reached.')
+    requested=float(np.clip(target-measured,-18,18)); allowance=min(5.,max(1.,analysis.get('crest_db',12)/3)); gain_db=min(requested,ceiling-peak+allowance)
+    if gain_db<requested-.01: decisions.append('Loudness goal reduced to bound predicted peak limiting; target may not be reached.')
     with tempfile.TemporaryDirectory() as folder:
         source=Path(folder)/'limiter-in.wav'; write_float(source,x,sr)
-        # Oversampling happens in FFmpeg's streaming filter graph, not a whole
-        # four-times-sized NumPy allocation. Stereo gain is linked.
-        filters=(f'volume={gain_db}dB,aresample={sr*4},'
-                 f'alimiter=limit={10**(ceiling/20)}:attack=5:release=80:level=false:latency=true,'
-                 f'aresample={sr}')
-        raw,_=run(['ffmpeg','-v','error','-i',str(source),'-af',filters,
-                   '-f','f64le','-acodec','pcm_f64le','-'])
+        filters=(f'volume={gain_db}dB,aresample={sr*4},alimiter=limit={10**(ceiling/20)}:attack=5:release=80:level=false:latency=true,aresample={sr}')
+        raw,_=run(['ffmpeg','-v','error','-i',str(source),'-af',filters,'-f','f64le','-acodec','pcm_f64le','-'])
     y=np.frombuffer(raw,dtype='<f8').reshape(-1,x.shape[1]).copy()
-    if y.shape!=x.shape or not np.isfinite(y).all():
-        raise ValueError('Limiter failed timing or sample integrity verification')
+    if y.shape!=x.shape or not np.isfinite(y).all(): raise ValueError('Limiter failed timing or sample integrity verification')
     loss=db(np.sqrt(np.mean(x*x))*10**(gain_db/20))-db(np.sqrt(np.mean(y*y)))
-    # Independent export verification still measures the encoded file's true peak.
     decisions.append(f'4x oversampled linked lookahead limiter: 5 ms attack, 80 ms release, delay compensated, auto-level off; ceiling {ceiling:.2f} dBTP.')
     decisions.append(f'Loudness goal {target:.1f} LUFS; input gain {gain_db:+.2f} dB; measured RMS attenuation from limiting {max(0,loss):.2f} dB.')
     return y,decisions
