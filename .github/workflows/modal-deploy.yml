@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: modal-production-deploy
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -25,7 +25,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Ensure audio tools without unnecessary package upgrades
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+            sudo apt-get install -y ffmpeg
+          fi
       - run: pip install -r audio_engine/requirements.lock
       - run: pip install -r cloud/requirements.txt httpx==0.28.1
       - name: Gate worker deployment on audio regression tests

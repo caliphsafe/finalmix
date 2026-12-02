@@ -46,3 +46,18 @@ class UpgradeTests(unittest.TestCase):
         self.assertTrue(reasons);self.assertTrue(np.isfinite(y).all())
         self.assertGreater(np.std(y)/np.std(x),.65)
         self.assertLess(np.std(y),np.std(x))
+
+    def test_unlimited_mono_preserves_waveform_at_96k(self):
+        sr=96000;t=np.arange(sr)/sr
+        x=(.2*np.sin(2*np.pi*997*t))[:,None]
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'source.wav';dsp.write_float(path,x,sr)
+            a=dsp.analyze(x,sr,path)
+            y,_=dsp.master(x,sr,a['integrated_lufs'],-1.15,a)
+        self.assertEqual(x.shape,y.shape)
+        self.assertLess(np.sqrt(np.mean((y[100:-100]-x[100:-100])**2)),1e-5)
+
+    def test_silence_master_is_exact_bypass(self):
+        x=np.zeros((48000,2))
+        y,_=dsp.master(x,48000,-9,-1.15,{'integrated_lufs':None})
+        np.testing.assert_array_equal(x,y)

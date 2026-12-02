@@ -128,7 +128,7 @@ def master(x,sr,target,ceiling,analysis):
     if not np.isfinite(x).all(): raise ValueError('Master input contains non-finite samples')
     measured=analysis.get('integrated_lufs'); decisions=[]
     if measured is None: return x.copy(),['Silence: loudness gain bypassed.']
-    if not math.isfinite(target) or not -24<=target<=-6 or not -6<=ceiling<=-.1:
+    if not math.isfinite(target) or not -24<=target<=-6 or not -12<=ceiling<=-.1:
         raise ValueError('Invalid mastering target or ceiling')
     peak=analysis.get('true_peak_db')
     if peak is None: peak=db(np.max(np.abs(x)))

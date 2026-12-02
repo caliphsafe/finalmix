@@ -24,6 +24,6 @@ References inform workflow, not copied proprietary algorithms. A fixed loudness 
 
 ## Acceptance and limitations
 
-Controlled tests cover timing, 44.1/48 kHz limiting, exported true peak, loudness improvement, silent-vocal bypass, negligible-band bypass, active-band reduction and finite bounded vocal dynamics. Full automated suite: 29 Python tests; deployment results tracked separately.
+Controlled tests cover timing, 44.1/48 kHz limiting, exported true peak, loudness improvement, silent-vocal bypass, negligible-band bypass, active-band reduction and finite bounded vocal dynamics. Full automated suite: 31 Python tests; deployment results tracked separately.
 
-No licensed vocal/music listening library was available in this resumed workspace. The previous private recording was not retained locally across the restart. Real-song listening validation remains required. This release does not complete V3: reference matching, advanced DAW, section automation, perceptual separation-artifact detection, genre detection and natural-language engineering remain outstanding. Do not infer commercial/professional sonic quality from technical checks.
+The authorized original and estimated stems were recovered through the private studio for full-song developer regression. Stereo test: source -9.72 LUFS / +1.24 dBTP; upgraded output -10.26 LUFS / -1.08 dBTP, zero clipping, unchanged 206.215-second duration. Listening validation remains required; these measurements do not establish perceptual quality. This release does not complete V3: reference matching, advanced DAW, section automation, perceptual separation-artifact detection, genre detection and natural-language engineering remain outstanding. Do not infer commercial/professional sonic quality from technical checks.
