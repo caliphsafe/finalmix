@@ -66,3 +66,7 @@
 - Added cloud-rendered matched comparison previews and original/master loudness display.
 - Isolated diagnostic jobs from owner quotas/history; cancel expired project workers before releasing reservations.
 - Research, limitations and verification scope: MIXING_RESEARCH.md.
+
+## December 2: dedicated listening workspace
+
+Separated new-recording setup, project/version navigation, and listening/download views. Successful renders and completed versions open the comparison workspace automatically. Added real display-only waveform envelopes, synchronized playheads, seek/loop playback, explicit matched-volume toggle, and centered downloads. Project versions remain independent; expiry is unchanged. Audio engineering remains in Modal. Waveform visualization decodes one audio file at a time in the browser; unsupported/failed decoding is reported without fabricated waveforms. 28 web tests and production build passed. Local interactive preview was blocked by the preview runner passing unsupported Next.js CLI arguments; deployed browser verification is recorded separately.
