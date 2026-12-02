@@ -11,8 +11,8 @@ def prepare(x,sr,settings):
     if a['bands']['rumble']>.025:
         do('master_highpass',{'hz':20,'order':2},lambda z:e.filt(z,sr,20),'Excess ultra-low energy')
     if a['bands']['bass']+a['bands']['sub']>.65 and a['spreadDb']>6:
-        th=a['activeRmsDb']-3
-        do('master_low_dynamics',{'loHz':25,'hiHz':180,'thresholdDb':th,'maxReductionDb':2},lambda z:e.dynamic_band(z,sr,25,180,th,1.8,2),'Dominant variable low-frequency energy')
+        th=a['activeRmsDb']-3; cap=1.0 if settings.get('style') in ('dynamic','clean','streaming') else 2.0
+        do('master_low_dynamics',{'loHz':25,'hiHz':180,'thresholdDb':th,'maxReductionDb':cap},lambda z:e.dynamic_band(z,sr,25,180,th,1.8,cap),'Dominant variable low-frequency energy')
     if a['bands']['high']>.30:
         th=max(-65,a['activeRmsDb']-6)
         do('master_high_dynamics',{'loHz':5000,'hiHz':10000,'thresholdDb':th,'maxReductionDb':1.5},lambda z:e.dynamic_band(z,sr,5000,10000,th,1.8,1.5),'High-band energy safeguard')
@@ -24,4 +24,11 @@ def prepare(x,sr,settings):
     if settings.get('width',1)>1 and a['correlation']>.2:
         # The existing stereo mix has already widened all bands; this controls low side energy.
         do('master_low_side_control',{'hz':100},lambda z:e.image(z,sr,1,100),'Wide character; low-frequency side control')
+    style=settings.get('style','balanced')
+    if style=='analog':
+        do('analog_harmonics',{'drive':1.8,'wet':.12},lambda z:e.saturate(z,sr,1.8,.12),'Analog-inspired harmonic character')
+    if style=='club' and y.shape[1]==2 and a['correlation']>0:
+        do('club_low_side_control',{'hz':110},lambda z:e.image(z,sr,1,110),'Club low-end translation')
+    if style=='aggressive' and a['crestDb']>12:
+        do('density_saturation',{'drive':1.8,'wet':.10},lambda z:e.saturate(z,sr,1.8,.10),'Controlled nonlinear density')
     return y,logs

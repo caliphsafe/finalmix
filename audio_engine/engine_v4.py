@@ -111,7 +111,7 @@ def process_stem(name,x,sr,stems):
     if b['rumble']>.015:
         f=45 if name=='vocals' else 22
         do('highpass',{'hz':f,'order':2},lambda z:filt(z,sr,f),'Measured sub-25 Hz energy')
-    if name in ('vocals','other','drums') and b['mud']>.35:
+    if name in ('vocals','other','drums') and b['mud']>.375:
         g=-min(2.,(b['mud']-.35)*8); f={'vocals':280,'other':350,'drums':420}[name]
         do('parametric_eq',{'hz':f,'gainDb':g,'q':1.1},lambda z:eq(z,sr,f,g,1.1),'High low-mid energy; broad heuristic')
     if name=='vocals':
