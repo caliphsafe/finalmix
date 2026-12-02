@@ -24,6 +24,9 @@ References inform workflow, not copied proprietary algorithms. A fixed loudness 
 
 ## Acceptance and limitations
 
-Controlled tests cover timing, 44.1/48 kHz limiting, exported true peak, loudness improvement, silent-vocal bypass, negligible-band bypass, active-band reduction and finite bounded vocal dynamics. Full automated suite: 31 Python tests; deployment results tracked separately.
+Controlled tests cover timing, 44.1/48 kHz limiting, exported true peak, loudness improvement, silent-vocal bypass, negligible-band bypass, active-band reduction and finite bounded vocal dynamics. Full automated suite: 32 Python tests; deployment results tracked separately.
 
 The authorized original and estimated stems were recovered through the private studio for full-song developer regression. Stereo test: source -9.72 LUFS / +1.24 dBTP; upgraded output -10.26 LUFS / -1.08 dBTP, zero clipping, unchanged 206.215-second duration. Listening validation remains required; these measurements do not establish perceptual quality. This release does not complete V3: reference matching, advanced DAW, section automation, perceptual separation-artifact detection, genre detection and natural-language engineering remain outstanding. Do not infer commercial/professional sonic quality from technical checks.
+
+## Artist-supplied creative references
+Drake: Tuscan Leather; Virginia Beach; Hold On, We're Going Home; Heat Of The Moment; 9; Chicago Freestyle. These are identification/creative references only. No reference audio has been obtained or acoustically analyzed, and no measured curves/LUFS values are attributed to them. They must not be used as a claim of automatic reference matching.

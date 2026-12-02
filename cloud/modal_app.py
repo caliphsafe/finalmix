@@ -351,7 +351,7 @@ def connectivity_check():
         client = boto3.client("s3", endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
             region_name="auto", aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
             aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
-            config=Config(connect_timeout=5, read_timeout=5, retries={"total_max_attempts": 1}, **options))
+            config=Config(connect_timeout=10, read_timeout=15, retries={"total_max_attempts": 2}, **options))
         results[name] = _storage_probe(client, bucket, f"diagnostics/{uuid.uuid4()}/connectivity.txt")
     if bucket != "finalmix-audio":
         # Test only the bucket explicitly designated for this project. Never enumerate buckets.
@@ -386,7 +386,7 @@ def _storage_probe(client, bucket, key):
             results[name] = {"ok": True}
             return True
         except Exception as exc:
-            response = getattr(exc, "response", {})
+            response = getattr(exc, "response", None) or {}
             code = str(response.get("Error", {}).get("Code", type(exc).__name__))
             # Do not include exception messages, request URLs, keys, or credentials.
             results[name] = {"ok": False, "code": code[:80],
