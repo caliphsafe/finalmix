@@ -85,3 +85,7 @@ Historical failure: workflow [46554131670](https://github.com/caliphsafe/finalmi
 - Native browser master download succeeded. Independent ffprobe: PCM signed 24-bit, 44,100 Hz, stereo, 253.779592 seconds. Independent FFmpeg measurement of downloaded file confirmed -10.08 LUFS / -1.08 dBTP.
 - A subsequent optional browser media-download inspection timed out and reset the browser session. This was after successful standard master download and both preview playback checks; independent measurement of both matched-preview files remains covered by the automated cloud check, not claimed from this browser attempt.
 - Subjective listening approval remains outstanding. No customer recording or identifying filename is committed.
+
+### Final deployed verification
+
+Workflow [46859608822](https://github.com/caliphsafe/finalmix/actions/runs/46859608822) completed successfully on commit `380a83223c1764ce212edfe235c54f450a869688`. The exact-commit web/audio CI gate, Modal deployment, private storage and callback connectivity, CPU MP3-to-24-bit WAV render, L4 hybrid separation, 30-second 48 kHz stem remix with gain adjustments, loudness-matched preview checks, and retention cleanup all passed. Production Vercel deployment `dpl_J3mYnpYTuqo6RVm22uFktWvCumkD` is READY. The owner daily render limit is restored to three. This verifies the adaptive upgrade, not completion of all V3 features or subjective listening approval.
