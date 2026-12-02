@@ -52,3 +52,6 @@ Physical deletion is scheduled every 15 minutes on Modal CPU, not GPU. During he
 
 This task consumes a small amount of existing Modal CPU credit and R2 operations, with no new paid service or plan. It is bounded to one container, 300 seconds, no retries. No recurring cost estimate is asserted without measurement.
 
+
+## December 2, 2026: adaptive mixing/mastering verification
+Preserved the existing private upload, stem separation, 24-hour project lifecycle, original downloads and successful processing history. Published bounded lookahead mastering, adaptive goals, vocal dynamics, vocal-triggered instrument presence reduction, measured level-matched cloud previews, and isolated diagnostic jobs. Real deployed output and browser playback/download were verified; see TESTING.md and MIXING_RESEARCH.md. The six artist-provided Drake tracks are creative references only, without acoustic analysis. Full V3, advanced reference matching, DAW editing and listening validation remain incomplete. Existing funded Modal resources are used; no new paid service or subscription activated. Daily owner limit restored to three; diagnostic tests are excluded from that owner allowance.

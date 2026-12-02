@@ -75,3 +75,13 @@ Historical failure: workflow [46554131670](https://github.com/caliphsafe/finalmi
 
 21 Python tests and 7 TypeScript contract/lifecycle tests pass, alongside typechecking and production build. Retention tests exercise the exact 24-hour boundary, first-completion timing, pagination, deletion of failed outputs, preservation of retryable source files, and cancel-before-delete ordering. Modal deployment also runs a private R2 marker test to verify that an expired object is deleted and an unexpired object is preserved. This does not replace interactive mobile/browser testing.
 
+
+## Adaptive master verification, December 2, 2026
+
+- Developer regression: 32 Python tests pass, including limiter timing, silence, 96 kHz mono waveform preservation, bounded vocal processing, masking-detector bypass, and storage-error redaction. Web: 26 tests, typecheck and build passed for the upgrade.
+- Private real-song stereo regression: -9.72 to -10.26 LUFS, +1.24 to -1.08 dBTP, unchanged 206.215 seconds and zero clipping. Hybrid using recovered estimated stems: -10.31 LUFS / -1.08 dBTP, same timing and zero clipping. These developer tests do not measure cloud latency.
+- Actual completed cloud hybrid render inspected December 2: engine v3-adaptive-master-3, 253.780 seconds; -13.89 to -10.08 LUFS, -0.14 to -1.08 dBTP, zero clipped samples. Worker reports total 133.143 seconds and HTDemucs inference 13.09 seconds. These are one-song observations, not generalized benchmarks.
+- Browser matched-master and matched-original playback both reached readyState 4, no media error, and advancing playback. Switching retained position (23.93 seconds before switch; 26.95 seconds afterward).
+- Native browser master download succeeded. Independent ffprobe: PCM signed 24-bit, 44,100 Hz, stereo, 253.779592 seconds. Independent FFmpeg measurement of downloaded file confirmed -10.08 LUFS / -1.08 dBTP.
+- A subsequent optional browser media-download inspection timed out and reset the browser session. This was after successful standard master download and both preview playback checks; independent measurement of both matched-preview files remains covered by the automated cloud check, not claimed from this browser attempt.
+- Subjective listening approval remains outstanding. No customer recording or identifying filename is committed.
