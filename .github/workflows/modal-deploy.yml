@@ -12,6 +12,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   deploy:
@@ -25,16 +26,33 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Ensure audio tools without unnecessary package upgrades
+      - run: pip install -r cloud/requirements.txt
+      - name: Require successful CI for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
-            sudo apt-get install -y ffmpeg
-          fi
-      - run: pip install -r audio_engine/requirements.lock
-      - run: pip install -r cloud/requirements.txt httpx==0.28.1
-      - name: Gate worker deployment on audio regression tests
-        run: python -m unittest discover -s tests/python -v
+          python - <<'PYCODE'
+          import json, os, time, urllib.request
+          deadline=time.monotonic()+600
+          url=f"https://api.github.com/repos/{os.environ['REPOSITORY']}/actions/workflows/ci.yml/runs?head_sha={os.environ['COMMIT_SHA']}&event=push"
+          while time.monotonic()<deadline:
+              request=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(request,timeout=20) as response:
+                  runs=json.load(response)['workflow_runs']
+              runs=[r for r in runs if r['head_sha']==os.environ['COMMIT_SHA']]
+              if runs:
+                  latest=max(runs,key=lambda r:r['id'])
+                  if latest['status']=='completed':
+                      if latest['conclusion']!='success':
+                          raise SystemExit('Exact-commit CI did not pass: '+str(latest['conclusion']))
+                      print('Web and audio CI passed for '+os.environ['COMMIT_SHA'])
+                      break
+              time.sleep(5)
+          else:
+              raise SystemExit('Exact-commit CI verification timed out; worker not deployed')
+          PYCODE
       - name: Check deployment credentials
         run: |
           test -n "$MODAL_TOKEN_ID" || { echo 'Missing MODAL_TOKEN_ID repository secret'; exit 1; }
