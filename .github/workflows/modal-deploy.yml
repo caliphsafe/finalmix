@@ -1,0 +1,99 @@
+# FINAL MIX V4.2 integration deployment
+
+name: Deploy Modal worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop/v3-cloud]
+    paths: [.github/workflows/ci.yml, .github/workflows/modal-deploy.yml, cloud/requirements.txt, cloud/modal_app.py, audio_engine/**]
+
+concurrency:
+  group: modal-production-deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: modal-production
+    env:
+      MODAL_TRACEBACK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r cloud/requirements.txt
+      - name: Require successful CI for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python - <<'PYCODE'
+          import json, os, time, urllib.request
+          deadline=time.monotonic()+600
+          url=f"https://api.github.com/repos/{os.environ['REPOSITORY']}/actions/workflows/ci.yml/runs?head_sha={os.environ['COMMIT_SHA']}&event=push"
+          while time.monotonic()<deadline:
+              request=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(request,timeout=20) as response:
+                  runs=json.load(response)['workflow_runs']
+              runs=[r for r in runs if r['head_sha']==os.environ['COMMIT_SHA']]
+              if runs:
+                  latest=max(runs,key=lambda r:r['id'])
+                  if latest['status']=='completed':
+                      if latest['conclusion']!='success':
+                          raise SystemExit('Exact-commit CI did not pass: '+str(latest['conclusion']))
+                      print('Web and audio CI passed for '+os.environ['COMMIT_SHA'])
+                      break
+              time.sleep(5)
+          else:
+              raise SystemExit('Exact-commit CI verification timed out; worker not deployed')
+          PYCODE
+      - name: Check deployment credentials
+        run: |
+          test -n "$MODAL_TOKEN_ID" || { echo 'Missing MODAL_TOKEN_ID repository secret'; exit 1; }
+          test -n "$MODAL_TOKEN_SECRET" || { echo 'Missing MODAL_TOKEN_SECRET repository secret'; exit 1; }
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Refuse worker replacement while any audio job is active
+        run: modal run -m cloud.deployment_guard::verify_idle
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - run: modal deploy -m cloud.modal_app
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Verify configured and intended project bucket access
+        run: modal run -m cloud.modal_app::verify_connectivity
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Verify cloud MP3 processing and WAV export
+        run: modal run -m cloud.modal_app::verify_audio --submit-url https://caliphsafe--final-mix-v3-submit.us-east.modal.run
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Verify bounded L4 source separation and hybrid render including cold start
+        run: modal run -m cloud.modal_app::verify_audio --submit-url https://caliphsafe--final-mix-v3-submit.us-east.modal.run --strategy hybrid
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Verify retention and remove expired projects and failed output files
+        if: always()
+        run: modal run -m cloud.modal_app::verify_retention
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Verify 30-second 48 kHz stem remix with actual gain adjustments
+        run: modal run -m cloud.modal_app::verify_audio --submit-url https://caliphsafe--final-mix-v3-submit.us-east.modal.run --strategy stems --duration-seconds 30 --source-rate 48000 --fixture arrangement
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}

@@ -1,0 +1,26 @@
+name: Recover abandoned audio jobs
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop/v3-cloud]
+    paths: [.github/workflows/recover-jobs.yml, cloud/recover_jobs.py]
+permissions:
+  contents: read
+concurrency:
+  group: finalmix-job-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: modal-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r cloud/requirements.txt
+      - run: modal run -m cloud.recover_jobs
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}

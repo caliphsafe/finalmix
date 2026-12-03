@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createJobSchema} from '../../src/lib/validation';
+import {channelSchema,trackSchema} from '../../src/lib/studio-controls';
+import {profileSchema} from '../../src/lib/studio-library';
+const base=()=>({projectId:crypto.randomUUID(),inputAssetId:crypto.randomUUID(),idempotencyKey:crypto.randomUUID()});
+test('PRO controls are bounded and require explicit channel configuration',()=>{const b=base();assert.equal(createJobSchema.safeParse({...b,mode:'pro'}).success,false);assert.equal(createJobSchema.safeParse({...b,mode:'pro',channels:{vocals:{gainDb:-3,pan:.2,compressor:true,ratio:3}}}).success,true);assert.equal(channelSchema.safeParse({gainDb:99}).success,false);assert.equal(channelSchema.safeParse({automation:[{startSeconds:3,endSeconds:1,gainDb:1}]}).success,false);});
+test('supplied studio tracks must be distinct and include primary source',()=>{const b=base();const t={assetId:b.inputAssetId,role:'vocals',name:'Lead',offsetSeconds:0};assert.equal(createJobSchema.safeParse({...b,tracks:[t,t]}).success,false);assert.equal(createJobSchema.safeParse({...b,tracks:[t,{...t,assetId:crypto.randomUUID(),role:'other'}]}).success,true);assert.equal(trackSchema.safeParse({...t,offsetSeconds:-1}).success,false);});
+test('signature profiles cannot claim reference audio or invalid controls',()=>{const p={kind:'profile',id:crypto.randomUUID(),name:'My sound',style:'balanced'};assert.equal(profileSchema.safeParse(p).success,true);assert.equal(profileSchema.safeParse({...p,style:'reference'}).success,false);});
+import {deletionTombstone} from '../../src/lib/version-deletion';
+import type {JobManifest} from '../../src/lib/cloud-types';
+test('deletion removes render-specific fields and preserves accounting timestamps',()=>{const b=base();const job:JobManifest={...b,id:crypto.randomUUID(),ownerId:'owner',referenceAssetIds:[crypto.randomUUID()],state:'completed',stage:'Completed',progress:100,settings:{mode:'pro'},createdAt:'2026-12-02T12:00:00Z',updatedAt:'2026-12-02T12:04:00Z',attempt:1,maxAttempts:2,outputAssets:{master:'private.wav'},metrics:{integratedLufs:-12}};const t=deletionTombstone(job,'2026-12-02T13:00:00Z');assert.equal(t.updatedAt,job.updatedAt);assert.equal(t.createdAt,job.createdAt);assert.equal(t.idempotencyKey,job.idempotencyKey);assert.equal(t.inputAssetId,'');assert.equal(t.outputAssets,undefined);assert.equal(t.metrics,undefined);assert.deepEqual(t.settings,{});assert.throws(()=>deletionTombstone({...job,state:'rendering'},'now'));});
