@@ -243,6 +243,7 @@ def audio_smoke_check(submit_url: str, strategy: str='stereo',duration_seconds: 
                 path=root/f'{label}.wav'; s3.download_file(bucket,f'{prefix}/{label}.wav',str(path)); preview_levels.append(dsp.loudness(path)['integrated_lufs'])
             checks['matchedComparison']=all(v is not None for v in preview_levels) and abs(preview_levels[0]-preview_levels[1])<=.15
             details=json.loads(s3.get_object(Bucket=bucket,Key=f'{prefix}/report.json')['Body'].read()); checks['engineVersion']=details.get('version')=='v4.2-studio-preview.1'
+            policy=details.get('loudness',{}); checks['loudnessPolicy']=policy.get('policyVersion')=='1' and policy.get('measuredLufs')==measured['integrated_lufs'] and policy.get('inRange')==(-10<=measured['integrated_lufs']<=-8) and policy.get('status') in ('in_range','safety_limited')
             separation_details=details.get('separation')
             if strategy!='stereo':
                 for name in ('vocals','drums','bass','other'):

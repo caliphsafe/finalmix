@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-03: Bounded loudness policy
+
+- Automatic modes now target −10 to −8 integrated LUFS: default −9, Dynamic −10, Loud/Aggressive −8.5. Reference loudness matching is bounded to this range.
+- Explicit manual targets and preserve-loudness instructions remain supported. Existing masters are unchanged.
+- Encoded-WAV measurements determine range attainment; reports and completion messages distinguish safety-limited, explicit-override and unmeasurable exceptions. Peak protection and bounded limiting remain unchanged.
+- Added policy tests and actual 24-bit export regression, plus a deployment smoke assertion that the report matches independently measured output.
+
+
 ## Compressor silence repair
 
 - Reproduced the owner's 206.193-second recording failing all three export corrections at +1.12 dBTP.

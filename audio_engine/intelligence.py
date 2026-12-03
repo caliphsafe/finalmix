@@ -248,8 +248,24 @@ def target_lufs(style,before,settings,reference=None):
     if settings.get('targetLufs') is not None: return float(settings['targetLufs'])
     _,locks,_=objectives(settings)
     if locks.get('keepLoudness') and before.get('integrated_lufs') is not None: return float(np.clip(before['integrated_lufs'],-24,-8))
-    goals={'dynamic':-15.,'streaming':-14.,'radio':-11.,'club':-9.5,'analog':-11.5,'aggressive':-8.5}
-    if style in goals: return goals[style]-(1 if before['crest_db']>18 else 0)
+    goals={'dynamic':-10.,'streaming':-9.,'radio':-9.,'club':-9.,'analog':-9.,'aggressive':-8.5,'loud':-8.5}
     if settings.get('mode')=='reference' and reference and reference.get('integratedLufs') is not None:
-        blend=float(settings.get('referenceIntensity',.45))*float((settings.get('referenceControls') or {}).get('loudness',1)); base=dsp.mastering_target('balanced',before); return float(np.clip(base+(reference['integratedLufs']-base)*blend,-18,-8))
-    return dsp.mastering_target(style,before)
+        blend=float(settings.get('referenceIntensity',.45))*float((settings.get('referenceControls') or {}).get('loudness',1)); base=-9.; return float(np.clip(base+(reference['integratedLufs']-base)*blend,-10,-8))
+    return goals.get(style,-9.)
+
+
+def loudness_result(target,after):
+    """Assess the encoded file, never infer attainment from the requested target."""
+    measured=after.get('integrated_lufs')
+    finite=measured is not None and math.isfinite(measured)
+    in_range=bool(finite and -10 <= measured <= -8)
+    override=not -10 <= target <= -8
+    if not finite:
+        status='unmeasurable'; reason='No finite integrated loudness was measurable. Silence is not amplified to force a target.'
+    elif override:
+        status='explicit_override'; reason='An explicit loudness target or preserve-loudness instruction overrides the automatic range.'
+    elif in_range:
+        status='in_range'; reason='The exported master measures within the automatic loudness range.'
+    else:
+        status='safety_limited'; reason='The exported master is outside the automatic range. Bounded gain, peak limiting and export safety checks take priority; the target was not reached.'
+    return {'policyVersion':'1','targetLufs':target,'minimumLufs':-10.,'maximumLufs':-8.,'measuredLufs':float(measured) if finite else None,'inRange':in_range,'status':status,'reason':reason}
