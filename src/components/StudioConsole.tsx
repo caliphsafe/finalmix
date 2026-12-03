@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {Undo2,Redo2,SlidersHorizontal} from 'lucide-react';
+import {Undo2,Redo2,SlidersHorizontal} from './StudioIcons';
 import {roles,type Channel,type ChannelMap,type StudioTrack} from '@/lib/studio-controls';
 const title=(s:string)=>s==='other'?'Instruments':s[0].toUpperCase()+s.slice(1);
 type Props={label:string;value:Channel;onChange:(value:Channel)=>void;master?:boolean;track?:boolean};

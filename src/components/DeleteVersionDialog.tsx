@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef} from 'react';
-import {Trash2} from 'lucide-react';
+import {Trash2} from './StudioIcons';
 import type {JobManifest} from '@/lib/cloud-types';
 export default function DeleteVersionDialog({job,name,busy,error,onCancel,onConfirm}:{job:JobManifest;name:string;busy:boolean;error:string;onCancel:()=>void;onConfirm:()=>void}){
  const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{const d=ref.current;d?.showModal();return()=>d?.close();},[]);
