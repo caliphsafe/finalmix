@@ -126,7 +126,13 @@ async def submit_http(request: Request):
     if not _verify_request(body, request.headers.get('x-finalmix-timestamp'), request.headers.get('x-finalmix-signature')): raise HTTPException(401, 'Invalid job signature')
     payload=json.loads(body); strategy=payload.get('settings',{}).get('strategy','stereo')
     if strategy not in ('stereo','hybrid','stems'): raise HTTPException(422,'Unknown processing strategy')
-    worker=process_job if strategy=='stereo' else process_stems
+    worker=process_job if strategy=='stereo' or payload.get('trackObjects') else process_stems
+    if worker is process_stems:
+        try:
+            source=payload['sourceObjectKey']; marker=source.rsplit('/',1)[0]+'/cache/ready.json'; store=_r2(); bucket=os.environ['R2_BUCKET']; ready=json.loads(store.get_object(Bucket=bucket,Key=marker)['Body'].read()); head=store.head_object(Bucket=bucket,Key=source)
+            if ready.get('etag')==head.get('ETag') and ready.get('key','').startswith(marker.rsplit('/',1)[0]+'/htdemucs-'):
+                store.head_object(Bucket=bucket,Key=ready['key']);payload['_cacheCpu']=True;payload['_cacheMarker']=marker;worker=process_job
+        except Exception:pass
     call=worker.spawn(payload)
     return {'accepted':True,'callId':call.object_id}
 
@@ -138,7 +144,7 @@ async def cancel_http(request: Request):
     if call_id: modal.FunctionCall.from_id(call_id).cancel()
     return {'accepted':bool(call_id)}
 
-@app.function(image=image,secrets=[worker_secret],timeout=60,max_containers=2)
+@app.function(image=image,secrets=[worker_secret,r2_secret],timeout=60,max_containers=2)
 @modal.fastapi_endpoint(method='POST')
 async def submit(request: Request): return await submit_http(request)
 
@@ -236,7 +242,7 @@ def audio_smoke_check(submit_url: str, strategy: str='stereo',duration_seconds: 
             for label in ('original_match','master_match'):
                 path=root/f'{label}.wav'; s3.download_file(bucket,f'{prefix}/{label}.wav',str(path)); preview_levels.append(dsp.loudness(path)['integrated_lufs'])
             checks['matchedComparison']=all(v is not None for v in preview_levels) and abs(preview_levels[0]-preview_levels[1])<=.15
-            details=json.loads(s3.get_object(Bucket=bucket,Key=f'{prefix}/report.json')['Body'].read()); checks['engineVersion']=details.get('version')=='v4.1-intelligence-preview.1'
+            details=json.loads(s3.get_object(Bucket=bucket,Key=f'{prefix}/report.json')['Body'].read()); checks['engineVersion']=details.get('version')=='v4.2-studio-preview.1'
             separation_details=details.get('separation')
             if strategy!='stereo':
                 for name in ('vocals','drums','bass','other'):

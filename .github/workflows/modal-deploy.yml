@@ -1,4 +1,4 @@
-# FINAL MIX V4.1 combined engine deployment
+# FINAL MIX V4.2 integration deployment
 
 name: Deploy Modal worker
 
@@ -59,6 +59,11 @@ jobs:
         run: |
           test -n "$MODAL_TOKEN_ID" || { echo 'Missing MODAL_TOKEN_ID repository secret'; exit 1; }
           test -n "$MODAL_TOKEN_SECRET" || { echo 'Missing MODAL_TOKEN_SECRET repository secret'; exit 1; }
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      - name: Refuse worker replacement while any audio job is active
+        run: modal run -m cloud.deployment_guard::verify_idle
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}

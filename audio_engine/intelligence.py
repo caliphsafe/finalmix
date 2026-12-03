@@ -5,8 +5,8 @@ available; explicit preferences are small adjustments, never unrestricted code.
 import json, math, time
 import numpy as np
 from scipy import signal
-from . import engine_v4 as e, dsp, separation
-VERSION='v4.1-intelligence-preview.1'
+from . import engine_v4 as e, dsp, separation, studio
+VERSION='v4.2-studio-preview.1'
 STYLES=('balanced','clean','warm','analog','punchy','dynamic','loud','aggressive','wide','radio','club','streaming','reference')
 PREFS=('vocals','drums','bass','warmth','width','dynamics')
 GENRES={
@@ -15,6 +15,8 @@ STYLE_PREF={'warm':{'warmth':.7},'analog':{'warmth':.9},'punchy':{'drums':.7},'d
 
 def director(text):
     s=' '.join(str(text or '').lower().split()); p={}; actions=[]; locks={}
+    for role,edit,phrase in studio.numeric_directions(s):
+        actions.append(f'{role}: {edit}'); s=s.replace(phrase,'')
     rules=[(('vocals forward','bring the vocals forward','bring my vocals forward','louder vocals','raise vocals','vocal clarity','vocals clearer','clearer vocals'), 'vocals',1.),(('quieter vocals','lower vocals','vocals back'),'vocals',-1.),(('drums punchier','punchier drums','drums more punch','give the drums more punch','more drum impact'),'drums',1.),(('lower drums','quieter drums'),'drums',-1.),(('more bass','bass louder','raise bass'),'bass',1.),(('less bass','reduce bass','lower bass'),'bass',-1.),(('bass warmer','warmer bass','warmer','warmth','analog warmth'),'warmth',1.),(('wider','more stereo width'),'width',1.),(('narrower','less width'),'width',-1.),(('more dynamic','preserve dynamics','preserve their natural dynamics','keep the dynamics','less compression'),'dynamics',1.)]
     for phrases,k,v in rules:
         if any(q in s for q in phrases): p[k]=v; actions.append(f'{k}: {v:+.1f}')
@@ -47,18 +49,22 @@ def perceptual_level(x,sr):
 def overlap(a,b,sr,lo,hi):
     aa=e.envelope(e.band(sample_windows(a,sr),sr,lo,hi),sr,40)[::max(1,sr//50)]
     bb=e.envelope(e.band(sample_windows(b,sr),sr,lo,hi),sr,40)[::max(1,sr//50)]
-    active=(aa>max(aa.max()*.12,1e-5)) & (bb>max(bb.max()*.12,1e-5))
+    active=aa>max(aa.max()*.12,1e-5)
     if not np.any(active): return 0.
-    return float(np.mean(np.minimum(aa,bb)/(np.maximum(aa,bb)+1e-12)*active))
+    # Interferer share while the target is active; lower is less competing energy.
+    return float(np.mean(bb[active]**2/(aa[active]**2+bb[active]**2+1e-12)))
 
 def musical_analysis(x,sr):
     """Tempo/key/energy-section estimates using bounded excerpts. No verse/chorus claims."""
     mono=x.mean(axis=1); hop=max(1,int(sr*.02)); n=len(mono)//hop
     if n<100: return {'tempoBpm':None,'tempoConfidence':0.,'keyEstimate':None,'keyConfidence':0.,'sections':[]}
     energy=np.sqrt(np.mean(mono[:n*hop].reshape(n,hop)**2,axis=1)+1e-16)
-    flux=np.maximum(0,np.diff(np.log(energy+1e-5),prepend=np.log(energy[0]+1e-5))); flux-=flux.mean()
+    flux=np.zeros(n,dtype=np.float64)
+    for lo,hi,w in [(35,140,.45),(140,1800,.30),(1800,8000,.25)]:
+        z=e.band(mono[:,None],sr,lo,hi)[:,0]; en=np.sqrt(np.mean(z[:n*hop].reshape(n,hop)**2,axis=1)+1e-16); novelty=np.maximum(0,np.diff(np.log(en+1e-5),prepend=np.log(en[0]+1e-5))); flux+=w*novelty/max(float(np.percentile(novelty,95)),.1)
+    flux-=flux.mean()
     ac=signal.fftconvolve(flux,flux[::-1],mode='full')[len(flux)-1:]; lmin=int(60/180*sr/hop); lmax=int(60/65*sr/hop)
-    lag=lmin+int(np.argmax(ac[lmin:lmax+1])); conf=float(np.clip(ac[lag]/max(ac[0],1e-12),0,1)); bpm=round(60*sr/(hop*lag),1) if conf>.12 else None
+    lag=lmin+int(np.argmax(ac[lmin:lmax+1])); conf=float(np.clip(ac[lag]/max(ac[0],1e-12),0,1)); bpm=round(60*sr/(hop*lag),1) if conf>.18 else None
     z=sample_windows(x,sr,3,6).mean(axis=1); f,p=signal.welch(z,fs=sr,nperseg=min(len(z),16384)); mask=(f>55)&(f<2200); chroma=np.zeros(12)
     midi=np.round(69+12*np.log2(f[mask]/440)).astype(int); np.add.at(chroma,midi%12,p[mask]); chroma/=max(chroma.sum(),1e-20)
     major=np.array([6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88]); minor=np.array([6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17]); names='C C# D D# E F F# G G# A A# B'.split(); scores=[]
@@ -131,7 +137,7 @@ def mix_score(x,original,sr,desired):
     z=sample_windows(x,sr); o=sample_windows(original,sr); z=z*e.rms(o)/max(e.rms(z),1e-12)
     a=e.features(z,sr); b=e.features(o,sr); low=a['bands']['sub']+a['bands']['bass']; origlow=b['bands']['sub']+b['bands']['bass']
     # Objective is conservative preservation + a bounded reduction in excessive low dominance.
-    goal=max(.48,origlow-.10+desired.get('bass',0)*.035) if origlow>.65 else origlow
+    goal=max(.48,origlow-.14+desired.get('bass',0)*.035) if origlow>.65 else origlow
     spectral=abs(low-goal)*5; dyn=max(0,b['spreadDb']-a['spreadDb']-3)*.16; phase=max(0,b['correlation']-a['correlation']-.12)*3
     crest=max(0,b['crestDb']-a['crestDb']-3)*.12; peak=max(0,a['peakDb']-b['peakDb']-1)*.12
     return float(spectral+dyn+phase+crest+peak),{'lowEnergy':low,'targetLowEnergy':goal,'spreadDb':a['spreadDb'],'crestDb':a['crestDb'],'phaseCorrelation':a['correlation'],'rmsMatchedPeakDb':a['peakDb'],'penalties':{'spectral':spectral,'dynamics':dyn,'phase':phase,'crest':crest,'peak':peak}}
@@ -142,16 +148,20 @@ def remix(original,stems,sr,strategy,settings):
     """
     review=separation.assess(original,stems); requested=settings.get('stemGains') or {}; p,locks,notes=objectives(settings)
     if not review['remixEligible']:
+        if settings.get('mode')=='pro' or studio.manual_settings(settings): raise ValueError('Manual stem editing requires reliable separation or supplied tracks')
         review.update(engineeringVersion=VERSION,effectiveStrategy='stereo',fallbackReason='Reconstruction error above 25% RMS',stemEngineering={}); return original.copy(),['Stereo fallback: separation reconstruction failed.'],review,{}
     if original.size>30_000_000:
+        if settings.get('mode')=='pro' or studio.manual_settings(settings): raise ValueError('Manual stem editing exceeds memory bound; use a shorter recording')
         y,d,r=separation.remix(original,stems,sr,strategy,requested); r['effectiveStrategy']='legacy-memory-guard'; return y,d,r,{}
     if any(not math.isfinite(float(v)) or abs(float(v))>6 for v in requested.values()): raise ValueError('Invalid manual stem gain')
     identical=all(np.array_equal(stems[n],stems['vocals']) for n in separation.NAMES)
-    if identical:
+    if identical and not settings.get('_suppliedTracks') and settings.get('mode')!='pro' and not studio.manual_settings(settings):
         y,d,r=separation.remix(original,stems,sr,strategy,requested); r['effectiveStrategy']=strategy; return y,d,r,{}
-    t=time.monotonic(); before_gains,policy=e.auto_gains(stems,sr); processed={}; details={}; measurements={}; timings={}
+    t=time.monotonic(); before_gains,policy=e.auto_gains(stems,sr); processed={}; details={}; measurements={}; timings={}; manual=studio.manual_settings(settings); explicit=settings.get('mode')=='pro' or bool(manual); solo=any(manual.get(k,{}).get('solo') for k in separation.NAMES)
     for name in separation.NAMES:
-        start=time.monotonic(); x=stems[name]; y,logs,a,_=e.process_stem(name,x,sr,stems)
+        start=time.monotonic(); x=stems[name]; controls=manual.get(name,{})
+        if controls.get('bypassAuto'): y,logs,a=x.copy(),[],e.features(x,sr)
+        else: y,logs,a,_=e.process_stem(name,x,sr,stems)
         if p['dynamics']>.4:
             strength=1-.35*p['dynamics']; y=e.apply(y,logs,'dynamics_preservation_blend',{'intensity':strength},lambda z:x+(z-x)*strength,'Creative dynamics preference')
         if name=='drums' and p['drums']>.25:
@@ -164,6 +174,10 @@ def remix(original,stems,sr,strategy,settings):
         if name=='vocals' and settings.get('_musicalAnalysis'):
             z,edits=section_vocal_ride(y,stems['other'],sr,settings['_musicalAnalysis'].get('sections',[]))
             if edits: y=e.apply(y,logs,'section_vocal_ride',{'regions':edits},lambda _:z,'Bounded vocal audibility correction in high-energy regions')
+        if controls:
+            y,ml=studio.channel(y,sr,controls,stems['drums'] if name!='drums' else None);logs.extend(ml)
+        if controls.get('mute') or (solo and not controls.get('solo')):
+            y=e.apply(y,logs,'manual_mute',{'muted':True},lambda z:np.zeros_like(z),'Explicit mute/solo state')
         processed[name]=y.astype(np.float32); measurements[name]=dsp.analyze(x,sr); details[name]={'before':a,'processors':logs,'beforeFader':e.features(y,sr)}; timings[name]=round(time.monotonic()-start,3)
     levels={k:perceptual_level(v,sr) for k,v in processed.items()}; originals={k:perceptual_level(v,sr) for k,v in stems.items()}
     # Post-DSP alternative: compensate only modestly for processor-induced level changes.
@@ -174,7 +188,7 @@ def remix(original,stems,sr,strategy,settings):
     offset={k:float(np.clip(float(requested.get(k,0))+1.5*p.get(k,0),-6,6)) for k in processed}
     blend=.5 if strategy=='hybrid' else 1.
     residual=10**(review['reconstructionErrorDb']/20)
-    if strategy=='stems' and residual>.12: blend=.75
+    if strategy=='stems' and residual>.20 and not explicit: blend=.75
     base=sample_windows(original,sr); raw_excerpts={k:sample_windows(v,sr) for k,v in stems.items()}; proc_excerpts={k:sample_windows(v,sr) for k,v in processed.items()}
     def candidate(gains,strength,excerpts=False):
         raw=raw_excerpts if excerpts else stems; proc=proc_excerpts if excerpts else processed; source=base if excerpts else original
@@ -193,7 +207,12 @@ def remix(original,stems,sr,strategy,settings):
     evaluate('initial',before_gains,blend); evaluate('post_dsp_balance',alt,blend)
     safe=[v for v in scores if v['passesGuard']]; selected=safe[0] if safe else None
     if len(safe)>1 and safe[1]['score']+.015<safe[0]['score']:selected=safe[1]
-    if selected is None or selected['score']>baseline_score+.30:
+    if explicit:
+        # A deliberate manual change may reduce level, stereo width or dynamics.
+        # Do not quietly substitute unprocessed material for mute/solo or gain.
+        selected=scores[0]; selected['manualOverride']=True
+        if strategy=='stems': selected['blend']=1.
+    if selected is None:
         evaluate('conservative_revision',alt,min(blend,.5)); safe=[v for v in scores if v['passesGuard']]
         if safe:
             best=min(safe,key=lambda v:v['score'])
@@ -205,9 +224,11 @@ def remix(original,stems,sr,strategy,settings):
         g=float(np.clip(gains[k]+offset[k],-8,8)); final=processed[k]*10**(g/20); outputs[k]=final.astype(np.float32)
         details[k].update(after=e.features(final,sr),automaticGainDb=gains[k],manualGainDb=float(requested.get(k,0)),creativeGainDb=offset[k]-float(requested.get(k,0)),combinedGainDb=g,blend=blend)
         decisions.extend(f'{k}: {json.dumps(log,sort_keys=True)}' for log in details[k]['processors']); decisions.append(f'{k}: automatic {gains[k]:+.2f} dB, requested {float(requested.get(k,0)):+.2f} dB, combined {g:+.2f} dB; delta blend {blend:.2f}')
-    review.update(engineeringVersion=VERSION,effectiveStrategy='stems' if blend==1 else 'hybrid',stemMeasurements=measurements,stemEngineering=details,balancePolicy=policy+'; bounded post-DSP alternative',objectivePreferences=p,directorActions=notes,optimization={'selected':selected['name'],'candidates':scores,'baselineScore':baseline_score,'note':'RMS-matched excerpt proxies, not professional quality scores; no full perceptual model. Unsafe candidates rejected.'},crossStem={'vocalInstrumentOverlapBefore':overlap(stems['vocals'],stems['other'],sr,1200,4500),'vocalInstrumentOverlapAfter':overlap(outputs['vocals'],outputs['other'],sr,1200,4500),'kickBassOverlapBefore':overlap(stems['drums'],stems['bass'],sr,35,125),'kickBassOverlapAfter':overlap(outputs['drums'],outputs['bass'],sr,35,125)},bassAnalysis={'before':bass_note_proxy(stems['bass'],sr),'after':bass_note_proxy(outputs['bass'],sr),'kickProxy':kick_proxy(stems['drums'],sr)},stemProcessingSeconds=timings,remixSeconds=round(time.monotonic()-t,3))
-    if blend<1: decisions.append(f'Residual-preserving blend {blend:.2f}; requested {strategy}.')
-    decisions.append('V4.1 bounded candidate selection: '+selected['name']+'; alternate retained only on proxy improvement.')
+    review.update(engineeringVersion=VERSION,effectiveStrategy='stems' if blend==1 else 'hybrid',stemMeasurements=measurements,stemEngineering=details,balancePolicy=policy+'; bounded post-DSP alternative',objectivePreferences=p,directorActions=notes,optimization={'selected':selected['name'],'candidates':scores,'baselineScore':baseline_score,'note':'Full stem candidates take priority; proxies are not professional quality scores. Explicit manual controls are preserved and final export is peak-verified.'},crossStem={'vocalInstrumentOverlapBefore':overlap(stems['vocals'],stems['other'],sr,1200,4500),'vocalInstrumentOverlapAfter':overlap(outputs['vocals'],outputs['other'],sr,1200,4500),'kickBassOverlapBefore':overlap(stems['drums'],stems['bass'],sr,35,125),'kickBassOverlapAfter':overlap(outputs['drums'],outputs['bass'],sr,35,125)},bassAnalysis={'before':bass_note_proxy(stems['bass'],sr),'after':bass_note_proxy(outputs['bass'],sr),'kickProxy':kick_proxy(stems['drums'],sr)},stemProcessingSeconds=timings,remixSeconds=round(time.monotonic()-t,3))
+    if blend<1:
+        review['fallbackReason']='Explicit legacy hybrid request' if strategy=='hybrid' else ('High reconstruction residual' if residual>.20 else 'Full stem candidates failed technical guards')
+        decisions.append(f'Residual-preserving blend {blend:.2f}; requested {strategy}.')
+    decisions.append('V4.2 full-stem-first candidate selection: '+selected['name']+'; alternate retained only on proxy improvement.')
     return result,decisions,review,outputs
 
 def master_settings(style,before,settings):
@@ -218,6 +239,7 @@ def master_settings(style,before,settings):
     if style=='clean': d.update(mid_db=-.4,high_db=.25)
     if style=='radio': d.update(mid_db=-.35,high_db=.35)
     if style=='club': d.update(low_db=.45)
+    if style=='punchy': d['compression']*=.35;d['low_db']+=.2
     if style=='aggressive': d.update(mid_db=.25,high_db=.35)
     if style=='wide': d['width']=1.12
     d['width']=float(np.clip(d['width']+.08*p['width'] if style!='wide' else d['width'],.85,1.18)); d['high_db']-=.35*p['warmth']; d['low_db']+=.2*p['warmth']; d['compression']*=1+.35*max(0,-p['dynamics']); return d
@@ -229,5 +251,5 @@ def target_lufs(style,before,settings,reference=None):
     goals={'dynamic':-15.,'streaming':-14.,'radio':-11.,'club':-9.5,'analog':-11.5,'aggressive':-8.5}
     if style in goals: return goals[style]-(1 if before['crest_db']>18 else 0)
     if settings.get('mode')=='reference' and reference and reference.get('integratedLufs') is not None:
-        blend=float(settings.get('referenceIntensity',.45)); base=dsp.mastering_target('balanced',before); return float(np.clip(base+(reference['integratedLufs']-base)*blend,-18,-8))
+        blend=float(settings.get('referenceIntensity',.45))*float((settings.get('referenceControls') or {}).get('loudness',1)); base=dsp.mastering_target('balanced',before); return float(np.clip(base+(reference['integratedLufs']-base)*blend,-18,-8))
     return dsp.mastering_target(style,before)

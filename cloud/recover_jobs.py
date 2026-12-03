@@ -25,7 +25,8 @@ def recover():
             if age < 86400: result['rollingDayAttempts'] += 1
             if job['state'] in ('completed', 'failed', 'canceled'): continue
             result['activeBefore'] += 1
-            limit = 2400 if job.get('settings', {}).get('strategy', 'stereo') == 'stereo' else 1200
+            settings=job.get('settings', {})
+            limit = 2400 if settings.get('strategy', 'stereo') == 'stereo' or settings.get('cpuEligible') is True else 1200
             record = {'state':job['state'], 'ageMinutes':round(age/60,1), 'limitMinutes':limit//60}
             result['jobs'].append(record)
             if age < limit:
@@ -45,7 +46,6 @@ def recover():
                               CacheControl='no-store', IfMatch=response['ETag'])
                 result['recovered'] += 1
             except Exception as exc:
-                # Never print filenames, job identifiers, credentials or provider exception text.
                 result['repairErrors'] += 1
                 record['errorType'] = type(exc).__name__
     return result

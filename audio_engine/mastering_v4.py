@@ -25,6 +25,8 @@ def prepare(x,sr,settings):
         # The existing stereo mix has already widened all bands; this controls low side energy.
         do('master_low_side_control',{'hz':100},lambda z:e.image(z,sr,1,100),'Wide character; low-frequency side control')
     style=settings.get('style','balanced')
+    if style=='punchy' and a['rmsDb']>-60:
+        do('punchy_transient_preservation',{'amount':.06},lambda z:e.transient(z,sr,.06),'Bounded transient emphasis before verified limiter')
     if style=='analog':
         do('analog_harmonics',{'drive':1.8,'wet':.12},lambda z:e.saturate(z,sr,1.8,.12),'Analog-inspired harmonic character')
     if style=='club' and y.shape[1]==2 and a['correlation']>0:
