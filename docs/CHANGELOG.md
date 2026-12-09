@@ -1,5 +1,14 @@
 # Changelog
 
+## Mix refinement / studio preview 2
+
+- Added measured vocal brightness, narrow spectral prominence and simultaneous stem-dominance checks with conservative corrections and before/after reports.
+- Added explicit selected-version edit and Director remix controls; genre and Director guidance can complement every mode.
+- Added mode explanations and optional YouTube identification/listening references with no audio extraction or invented measurements.
+- Preserved the uploaded UX update, separate Albums tab, original-source revision rendering, cache behavior, retention and quotas.
+- Development verification: 73 Python tests, 41 web tests, type checking and production build passed. Listening acceptance remains separate.
+
+
 ## 2026-12-03: Bounded loudness policy
 
 - Automatic modes now target −10 to −8 integrated LUFS: default −9, Dynamic −10, Loud/Aggressive −8.5. Reference loudness matching is bounded to this range.

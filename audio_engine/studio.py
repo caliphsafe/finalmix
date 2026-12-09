@@ -77,7 +77,7 @@ def numeric_directions(text):
 
 def manual_settings(settings):
     controls={k:dict(v) for k,v in (settings.get('channels') or {}).items()}
-    if settings.get('mode')=='director':
+    if settings.get('mode')=='director' or settings.get('direction'):
         for role,edit,_ in numeric_directions(settings.get('direction')):
             old=controls.setdefault(role,{})
             for k,v in edit.items():

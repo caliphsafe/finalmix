@@ -5,8 +5,8 @@ available; explicit preferences are small adjustments, never unrestricted code.
 import json, math, time
 import numpy as np
 from scipy import signal
-from . import engine_v4 as e, dsp, separation, studio
-VERSION='v4.2-studio-preview.1'
+from . import engine_v4 as e, dsp, separation, studio, mix_guard
+VERSION='v4.2-studio-preview.2'
 STYLES=('balanced','clean','warm','analog','punchy','dynamic','loud','aggressive','wide','radio','club','streaming','reference')
 PREFS=('vocals','drums','bass','warmth','width','dynamics')
 GENRES={
@@ -17,20 +17,20 @@ def director(text):
     s=' '.join(str(text or '').lower().split()); p={}; actions=[]; locks={}
     for role,edit,phrase in studio.numeric_directions(s):
         actions.append(f'{role}: {edit}'); s=s.replace(phrase,'')
-    rules=[(('vocals forward','bring the vocals forward','bring my vocals forward','louder vocals','raise vocals','vocal clarity','vocals clearer','clearer vocals'), 'vocals',1.),(('quieter vocals','lower vocals','vocals back'),'vocals',-1.),(('drums punchier','punchier drums','drums more punch','give the drums more punch','more drum impact'),'drums',1.),(('lower drums','quieter drums'),'drums',-1.),(('more bass','bass louder','raise bass'),'bass',1.),(('less bass','reduce bass','lower bass'),'bass',-1.),(('bass warmer','warmer bass','warmer','warmth','analog warmth'),'warmth',1.),(('wider','more stereo width'),'width',1.),(('narrower','less width'),'width',-1.),(('more dynamic','preserve dynamics','preserve their natural dynamics','keep the dynamics','less compression'),'dynamics',1.)]
+    rules=[(('vocals forward','bring the vocals forward','bring my vocals forward','louder vocals','raise vocals','vocal clarity','vocals clearer','clearer vocals'), 'vocals',1.),(('quieter vocals','lower vocals','vocals back','vocals too loud','vocals too hot'),'vocals',-1.),(('drums punchier','punchier drums','drums more punch','give the drums more punch','more drum impact'),'drums',1.),(('lower drums','quieter drums'),'drums',-1.),(('more bass','bass louder','raise bass'),'bass',1.),(('less bass','reduce bass','lower bass'),'bass',-1.),(('bass warmer','warmer bass','warmer','warmth','analog warmth'),'warmth',1.),(('wider','more stereo width'),'width',1.),(('narrower','less width'),'width',-1.),(('more dynamic','preserve dynamics','preserve their natural dynamics','keep the dynamics','less compression'),'dynamics',1.)]
     for phrases,k,v in rules:
         if any(q in s for q in phrases): p[k]=v; actions.append(f'{k}: {v:+.1f}')
-    if any(q in s for q in ('harshness','harsh','sibilance')): locks['harshness']=True; actions.append('bounded high-band attenuation')
+    if any(q in s for q in ('harshness','harsh','sibilance','clanging','piercing vocals')): locks['harshness']=True; actions.append('bounded high-band attenuation')
     if any(q in s for q in ('without making','no louder','not any louder','same loudness','without increasing','retain its current loudness','don\'t make the song any louder')): locks['keepLoudness']=True; actions.append('retain selected loudness target')
     if not actions: raise ValueError('Director instruction is unsupported. Use the available engineering phrases.')
     return p,locks,actions
 
 def objectives(settings):
     mode=settings.get('mode','auto'); style=settings.get('style','balanced'); p={k:0. for k in PREFS}; notes=[]; locks={}
-    for layer in (STYLE_PREF.get(style,{}),GENRES.get(settings.get('genre'),{}) if mode=='genre' else {},settings.get('preferences') or {}):
+    for layer in (STYLE_PREF.get(style,{}),GENRES.get(settings.get('genre'),{}),settings.get('preferences') or {}):
         for k,v in layer.items():
             if k in p and math.isfinite(float(v)): p[k]=float(np.clip(p[k]+float(v),-1,1))
-    if mode=='director':
+    if mode=='director' or settings.get('direction'):
         q,locks,notes=director(settings.get('direction'))
         for k,v in q.items(): p[k]=float(np.clip(p[k]+v,-1,1))
     return p,locks,notes
@@ -162,6 +162,9 @@ def remix(original,stems,sr,strategy,settings):
         start=time.monotonic(); x=stems[name]; controls=manual.get(name,{})
         if controls.get('bypassAuto'): y,logs,a=x.copy(),[],e.features(x,sr)
         else: y,logs,a,_=e.process_stem(name,x,sr,stems)
+        guard_before=mix_guard.inspect(x,sr) if controls.get('bypassAuto') else None
+        if not controls.get('bypassAuto'):
+            y,guard_logs,guard_before=mix_guard.correct(name,y,sr); logs.extend(guard_logs)
         if p['dynamics']>.4:
             strength=1-.35*p['dynamics']; y=e.apply(y,logs,'dynamics_preservation_blend',{'intensity':strength},lambda z:x+(z-x)*strength,'Creative dynamics preference')
         if name=='drums' and p['drums']>.25:
@@ -178,7 +181,11 @@ def remix(original,stems,sr,strategy,settings):
             y,ml=studio.channel(y,sr,controls,stems['drums'] if name!='drums' else None);logs.extend(ml)
         if controls.get('mute') or (solo and not controls.get('solo')):
             y=e.apply(y,logs,'manual_mute',{'muted':True},lambda z:np.zeros_like(z),'Explicit mute/solo state')
-        processed[name]=y.astype(np.float32); measurements[name]=dsp.analyze(x,sr); details[name]={'before':a,'processors':logs,'beforeFader':e.features(y,sr)}; timings[name]=round(time.monotonic()-start,3)
+        processed[name]=y.astype(np.float32); measurements[name]=dsp.analyze(x,sr); details[name]={'mixGuardBefore':guard_before,'mixGuardAfter':mix_guard.inspect(y,sr),'before':a,'processors':logs,'beforeFader':e.features(y,sr)}; timings[name]=round(time.monotonic()-start,3)
+    dominance=mix_guard.dominance(processed,sr)
+    if not explicit:
+        for role,assessment in dominance.items():
+            before_gains[role]=float(np.clip(before_gains[role]+assessment['suggestedTrimDb'],-3.5,2.5))
     levels={k:perceptual_level(v,sr) for k,v in processed.items()}; originals={k:perceptual_level(v,sr) for k,v in stems.items()}
     # Post-DSP alternative: compensate only modestly for processor-induced level changes.
     alt={k:float(np.clip(before_gains[k]+np.clip((originals[k]-levels[k])*.25,-.75,.75),-2.5,2.5)) for k in processed}
@@ -224,7 +231,7 @@ def remix(original,stems,sr,strategy,settings):
         g=float(np.clip(gains[k]+offset[k],-8,8)); final=processed[k]*10**(g/20); outputs[k]=final.astype(np.float32)
         details[k].update(after=e.features(final,sr),automaticGainDb=gains[k],manualGainDb=float(requested.get(k,0)),creativeGainDb=offset[k]-float(requested.get(k,0)),combinedGainDb=g,blend=blend)
         decisions.extend(f'{k}: {json.dumps(log,sort_keys=True)}' for log in details[k]['processors']); decisions.append(f'{k}: automatic {gains[k]:+.2f} dB, requested {float(requested.get(k,0)):+.2f} dB, combined {g:+.2f} dB; delta blend {blend:.2f}')
-    review.update(engineeringVersion=VERSION,effectiveStrategy='stems' if blend==1 else 'hybrid',stemMeasurements=measurements,stemEngineering=details,balancePolicy=policy+'; bounded post-DSP alternative',objectivePreferences=p,directorActions=notes,optimization={'selected':selected['name'],'candidates':scores,'baselineScore':baseline_score,'note':'Full stem candidates take priority; proxies are not professional quality scores. Explicit manual controls are preserved and final export is peak-verified.'},crossStem={'vocalInstrumentOverlapBefore':overlap(stems['vocals'],stems['other'],sr,1200,4500),'vocalInstrumentOverlapAfter':overlap(outputs['vocals'],outputs['other'],sr,1200,4500),'kickBassOverlapBefore':overlap(stems['drums'],stems['bass'],sr,35,125),'kickBassOverlapAfter':overlap(outputs['drums'],outputs['bass'],sr,35,125)},bassAnalysis={'before':bass_note_proxy(stems['bass'],sr),'after':bass_note_proxy(outputs['bass'],sr),'kickProxy':kick_proxy(stems['drums'],sr)},stemProcessingSeconds=timings,remixSeconds=round(time.monotonic()-t,3))
+    review.update(engineeringVersion=VERSION,effectiveStrategy='stems' if blend==1 else 'hybrid',stemMeasurements=measurements,stemEngineering=details,balancePolicy=policy+'; bounded post-DSP alternative',objectivePreferences=p,directorActions=notes,optimization={'selected':selected['name'],'candidates':scores,'baselineScore':baseline_score,'note':'Full stem candidates take priority; proxies are not professional quality scores. Explicit manual controls are preserved and final export is peak-verified.'},crossStem={'vocalInstrumentOverlapBefore':overlap(stems['vocals'],stems['other'],sr,1200,4500),'vocalInstrumentOverlapAfter':overlap(outputs['vocals'],outputs['other'],sr,1200,4500),'kickBassOverlapBefore':overlap(stems['drums'],stems['bass'],sr,35,125),'kickBassOverlapAfter':overlap(outputs['drums'],outputs['bass'],sr,35,125)},balanceReview={'before':dominance,'after':mix_guard.dominance(outputs,sr),'automaticCorrectionEnabled':not explicit},bassAnalysis={'before':bass_note_proxy(stems['bass'],sr),'after':bass_note_proxy(outputs['bass'],sr),'kickProxy':kick_proxy(stems['drums'],sr)},stemProcessingSeconds=timings,remixSeconds=round(time.monotonic()-t,3))
     if blend<1:
         review['fallbackReason']='Explicit legacy hybrid request' if strategy=='hybrid' else ('High reconstruction residual' if residual>.20 else 'Full stem candidates failed technical guards')
         decisions.append(f'Residual-preserving blend {blend:.2f}; requested {strategy}.')

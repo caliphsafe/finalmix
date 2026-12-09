@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {youtubeVideoId} from './youtube-reference';
 import {channelMapSchema,trackSchema,referenceControlsSchema,defaultReferenceControls} from './studio-controls';
 export const audioContentTypes = ['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/flac','audio/x-flac','audio/aiff','audio/x-aiff','audio/mp4','audio/ogg'] as const;
 export const styles = ['balanced','clean','warm','analog','punchy','dynamic','loud','aggressive','wide','radio','club','streaming','reference'] as const;
@@ -9,6 +10,7 @@ export const signUploadSchema=z.object({projectId:z.string().uuid(),filename:z.s
 export const completeUploadSchema=z.object({assetId:z.string().uuid()});
 export const createJobSchema=z.object({
   projectId:z.string().uuid(),inputAssetId:z.string().uuid(),referenceAssetIds:z.array(z.string().uuid()).max(1).default([]),idempotencyKey:z.string().uuid(),
+  youtubeReferenceUrl:z.string().trim().max(500).default('').refine(v=>!v||Boolean(youtubeVideoId(v)), 'Enter a valid HTTPS YouTube video link'),
   mode:z.enum(['auto','genre','reference','director','pro']).default('auto'),genre:z.enum(genres).nullable().default(null),
   strategy:z.enum(['stereo','hybrid','stems']).default('stems'),
   stemGains:z.object({vocals:z.number().min(-6).max(6).default(0),drums:z.number().min(-6).max(6).default(0),bass:z.number().min(-6).max(6).default(0),other:z.number().min(-6).max(6).default(0)}).default({vocals:0,drums:0,bass:0,other:0}),
