@@ -1,85 +1,53 @@
-# Google Drive folder review
+# Public Google Drive folder review
 
-Status: in development, not connected to the application or deployed.
+Public-link workflow: Projects > Folder review. No service account, Google API key,
+OAuth connection, or extra Modal secret is required. The earlier service-account
+setup is superseded. Existing studio authentication remains required.
 
-Implemented: analysis-only technical classification and a bounded, read-only Drive
-client. Sixteen focused tests cover thresholds, uncertainty, URL validation, folder
-membership, changed versions, truncated downloads, and import limits. Drive tests
-use mocked HTTP responses, not a connected Google account. A controlled WAV test
-runs the real decoder and measurements and verifies the source bytes are unchanged.
+The anonymous cloud reader uses gdown 5.2.0's public-folder parser (MIT) and a
+bounded streaming downloader restricted to Google's Drive/content hosts. It does
+not use account cookies, log in, bypass access restrictions, or expose originals.
+Google can throttle downloads or change its public page format. Per-file failures
+are displayed; a failed folder read suggests direct upload. No success is fabricated.
 
-Default screening targets: -10 to -8 integrated LUFS and at most -1 dBTP, zero
-decoded samples at or above full scale. These are user-selected engineering
-targets, not a universal professional standard. Negative correlation, low crest
-factor and narrow spectral prominence require listening review rather than an
-automatic rejection. The system cannot infer prior mixing/mastering history.
+Limits: ten direct audio files, fewer than 50 folder items to avoid silent Google
+listing truncation, 150 MiB per file or the configured lower upload limit, 300 MiB
+aggregate, 30 minutes aggregate, and the existing per-song duration limits. Nested
+folders, shortcuts and Google-native documents are excluded. Google resource-key
+folder links are preserved; individual resource-key restrictions may still prevent
+anonymous downloads. The actual file content is validated with the existing decoder.
 
-Planned interface: Albums > Review Drive folder. Show each filename, actual
-measurements, explanations, and one of meets technical targets / needs work /
-needs listening review. Let the owner select songs for new processing versions.
-Never overwrite Drive originals or render already acceptable songs automatically.
-Analysis-only results must not appear as completed masters.
+The review is a signed CPU job using existing active/daily job quotas, cancellation,
+job recovery and private reports. It does not consume GPU separation automatically.
+Imported sources have independent project/asset manifests before bytes are stored,
+so canceled imports remain covered by the existing 24-hour retention sweep. Analysis
+jobs do not appear as completed masters in the Recordings library.
 
-## Required application integration before release
+Default technical standard: -10 through -8 integrated LUFS, <= -1 dBTP, and zero
+decoded samples at or above full scale. Stereo phase, crest and spectral flags are
+listening-review indicators, not proof of artistic defects or prior mastering.
+A technical pass cannot certify professional sound. No source audio is modified.
 
-- Authenticated folder inventory and persistent analysis-only jobs.
-- CPU-only screening with progress, cancellation, existing active/daily limits,
-  bounded folder size and no automatic GPU separation during screening.
-- Private R2 sources/results using the existing asset/project lifecycle; 24-hour
-  deletion and shared-asset preservation. Do not extend retention on every review.
-- Selected-song processing through the existing validated render API, preserving
-  original files, bounded mastering safeguards and version history.
-- Reader dependency installed in the Modal CPU image, with credentials loaded
-  from Secrets and excluded from logs, job manifests and frontend responses.
-- UI, regression, cloud integration and real authorized-file tests.
+Owners can select songs and submit sequential Full Stems renders at -9 LUFS with
+optional genre guidance. Existing peak/dynamics safeguards may produce a quieter
+master with an explanation. Each render independently passes through the existing
+quota, ownership, idempotency and validation checks. Keep the folder-review tab open
+to submit remaining queued songs; closing it stops future submissions, not an
+already accepted cloud render. Queue submissions stop on errors or quota exhaustion.
+Completed masters are accessible in the review and normal project library. The
+mix-editor button restores the imported source in the existing setup workflow.
 
-No new production endpoint or active UI control is introduced by this foundation.
-The current production application continues to use the existing render pipeline.
+Verification: focused parser/redirect/stream-limit tests; real controlled WAV review
+and private asset manifest test; classification and missing-measurement tests;
+retention display tests; existing web/audio suites and production compilation.
+Deployment additionally reads gdown's public upstream folder fixture from Modal.
+This verifies anonymous Google access/parser compatibility, not an arbitrary user's
+folder or subjective listening quality. Full rendering smoke checks remain intact.
 
-## Private personal-use Google setup
+References:
+- https://github.com/wkentaro/gdown/tree/v5.2.0
+- https://github.com/wkentaro/gdown/blob/main/tests/test_download_folder.py
 
-Google Drive API supplies file access; Modal continues to perform audio analysis.
-Use Google's no-cost Standard Tier. Do not enroll in Scaled Tier or activate a
-paid trial for this integration. Modal CPU/GPU and R2 usage remain subject to the
-existing funded account limits. Google Drive access does not make audio compute
-free. Google resources here do not require a region selection; keep existing Modal
-and R2 placement.
-
-1. Open https://console.cloud.google.com/projectcreate and create a project named
-   `FINAL MIX`. The generated project ID can remain unchanged.
-2. Select that project. Open APIs & Services > Library, search Google Drive API,
-   open it and select Enable.
-3. Open IAM & Admin > Service Accounts > Create service account. Name it
-   `finalmix-drive-reader`. Create and continue. Leave project roles empty; no
-   project Editor/Owner role or domain-wide delegation is needed. Finish.
-4. Open that service account and copy its email address. In Google Drive, open
-   Share on the specific music folder. Add that email as Viewer. Keep general
-   access Restricted. Disable notification if offered. Files with restricted
-   downloads or limited access may remain unavailable.
-5. In the service account's Keys tab choose Add key > Create new key > JSON.
-   Keep the downloaded JSON private. If organizational policy blocks keys, do not
-   weaken policy; use an approved alternative authentication configuration.
-6. In Modal, workspace caliphsafe, open Secrets > finalmix-worker > Edit. Preserve
-   every existing entry. Add `FINALMIX_GOOGLE_SERVICE_ACCOUNT_JSON` with the full
-   JSON file contents as its value. Save. Do not paste it into ChatGPT, GitHub,
-   Vercel public variables, or a Drive folder.
-7. Confirm only that the Drive API is enabled, folder shared as Viewer, and the
-   Modal secret saved. The service-account email is not secret, but its private
-   key is. A live folder-list/download test is still required before declaring
-   the integration connected.
-
-This service account can read only files shared with it (including inherited
-folder access). The client additionally requires direct membership in the chosen
-folder, requests read-only scope, excludes shortcuts and nested folders, and caps
-downloads at 150 MiB by default. Public multi-user release would require a separate
-user-consent and resource-isolation design; do not expose this shared identity as
-an unrestricted public Drive browser.
-
-Official sources checked December 17, 2026:
-- https://developers.google.com/workspace/guides/create-credentials
-- https://developers.google.com/workspace/drive/api/guides/quotas
-- https://developers.google.com/workspace/drive/api/guides/api-specific-auth
-
-Google's quota documentation currently distinguishes no-cost Standard Tier from
-Scaled Tier. Recheck published limits before release; do not assume unlimited
-free requests or that this service-account design bypasses Google policies.
+Rollback: redeploy the prior Modal commit and promote the prior production Vercel
+build, only after the existing idle-worker deployment guard passes. Existing audio
+render contracts and engine version remain unchanged by this transport feature.

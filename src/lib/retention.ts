@@ -7,7 +7,7 @@ export function projectExpiry(project: ProjectManifest, jobs: JobManifest[]): nu
   return (completed.length ? Math.min(...completed) : Date.parse(project.createdAt)) + RETENTION_MS;
 }
 export function savedProjects(projects: ProjectManifest[], jobs: JobManifest[], now = Date.now()) {
-  return projects.filter(project => jobs.some(job => job.projectId === project.id && job.state === 'completed')
+  return projects.filter(project => jobs.some(job => job.projectId === project.id && job.state === 'completed' && job.settings?.kind !== 'folder_review')
     && projectExpiry(project, jobs) > now)
     .map(project => ({ ...project, expiresAt: new Date(projectExpiry(project, jobs)).toISOString() }));
 }

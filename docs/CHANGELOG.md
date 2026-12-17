@@ -87,3 +87,10 @@
 ## December 2: dedicated listening workspace
 
 Separated new-recording setup, project/version navigation, and listening/download views. Successful renders and completed versions open the comparison workspace automatically. Added real display-only waveform envelopes, synchronized playheads, seek/loop playback, explicit matched-volume toggle, and centered downloads. Project versions remain independent; expiry is unchanged. Audio engineering remains in Modal. Waveform visualization decodes one audio file at a time in the browser; unsupported/failed decoding is reported without fabricated waveforms. 28 web tests and production build passed. Local interactive preview was blocked by the preview runner passing unsupported Next.js CLI arguments; deployed browser verification is recorded separately.
+
+## Public folder review
+- Anonymous public Google Drive folder import, bounded CPU screening and individual failure reports.
+- Separate Folder review project tab; analysis-only results never count as completed masters.
+- Selected-song sequential Full Stems renders and source restoration in the mix editor.
+- No Google setup or new secrets. Retention, authentication and processing quotas retained.
+- Cloud public-folder fixture smoke check added. Technical pass is not artistic certification.

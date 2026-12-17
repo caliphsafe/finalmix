@@ -9,3 +9,5 @@ See [dependency inventory](LICENSE-INVENTORY.md) and [source-separation review](
 - Commercial model activation requires checkpoint-specific rights review. Private experimentation is not a commercial clearance finding.
 
 This is engineering documentation, not legal advice. Commercial launch requires final review.
+
+Google public folder parser: gdown 5.2.0, MIT, https://github.com/wkentaro/gdown/tree/v5.2.0. Used for anonymous metadata parsing only; downloads use a bounded host-restricted reader.

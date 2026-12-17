@@ -12,7 +12,7 @@ from fastapi import Request
 app = modal.App("final-mix-v3")
 image = (modal.Image.debian_slim(python_version="3.12")
     .apt_install("ffmpeg", "libsndfile1")
-    .pip_install("boto3==1.40.75", "fastapi==0.121.3", "numpy==2.3.5", "scipy==1.16.3", "requests==2.32.5")
+    .pip_install("boto3==1.40.75", "fastapi==0.121.3", "numpy==2.3.5", "scipy==1.16.3", "requests==2.32.5", "gdown==5.2.0")
     .add_local_python_source("audio_engine"))
 
 def download_model():
@@ -105,6 +105,8 @@ def process_stems(payload: dict):
 
 def run_pipeline(payload: dict):
     from audio_engine.cloud_pipeline import run
+    if payload.get('kind')=='folder_review':
+        from audio_engine.cloud_review import run
     try:
         return run(payload, _r2(), os.environ['R2_BUCKET'], _progress)
     except Exception as exc:
@@ -124,7 +126,11 @@ async def submit_http(request: Request):
     from fastapi import HTTPException
     body = await request.body()
     if not _verify_request(body, request.headers.get('x-finalmix-timestamp'), request.headers.get('x-finalmix-signature')): raise HTTPException(401, 'Invalid job signature')
-    payload=json.loads(body); strategy=payload.get('settings',{}).get('strategy','stereo')
+    payload=json.loads(body)
+    if payload.get('kind')=='folder_review':
+        call=process_job.spawn(payload)
+        return {'accepted':True,'callId':call.object_id}
+    strategy=payload.get('settings',{}).get('strategy','stereo')
     if strategy not in ('stereo','hybrid','stems'): raise HTTPException(422,'Unknown processing strategy')
     worker=process_job if strategy=='stereo' or payload.get('trackObjects') else process_stems
     if worker is process_stems:
@@ -266,3 +272,20 @@ def audio_smoke_check(submit_url: str, strategy: str='stereo',duration_seconds: 
 @app.local_entrypoint()
 def verify_audio(submit_url: str,strategy: str='stereo',duration_seconds: int=6,source_rate: int=44100,fixture: str='tone'):
     print('FINALMIX_AUDIO_TEST='+json.dumps(audio_smoke_check.remote(submit_url,strategy,duration_seconds,source_rate,fixture)))
+
+@app.function(image=image,cpu=0.25,memory=512,timeout=90,max_containers=1,retries=0)
+def public_drive_smoke_check():
+    """Read the public folder used by gdown's own network test; no user music."""
+    import importlib
+    from audio_engine.public_drive import PublicDriveReader
+    url='https://drive.google.com/drive/folders/1KpLl_1tcK0eeehzN980zbG-3M2nhbVks?hl=en'
+    reader=PublicDriveReader()
+    with reader.get(url) as response:
+        html=reader.read(response,4*1024*1024).decode('utf-8')
+    _,items=importlib.import_module('gdown.download_folder')._parse_google_drive_file(url,html)
+    if not items:raise RuntimeError('Public folder parser returned no fixture files')
+    return {'anonymousFolderRead':True,'parsedItems':len(items),'scope':'Public upstream test fixture listing, not user music or a listening evaluation'}
+
+@app.local_entrypoint()
+def verify_public_drive():
+    print('FINALMIX_PUBLIC_DRIVE_TEST='+json.dumps(public_drive_smoke_check.remote()))
