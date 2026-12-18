@@ -102,3 +102,11 @@ Separated new-recording setup, project/version navigation, and listening/downloa
 - Approved finished masters default to preservation; mastering-only plans avoid unnecessary stem processing.
 - Folder review expanded to 25 songs / 1.5 GiB / 120 minutes with existing execution, retention and job safeguards.
 - No discretionary testing or listening evaluation, per owner request; mandatory release workflow remains enabled.
+
+## Named audio downloads and multi-song ZIP selection
+
+- Master and mix attachments now retain the original uploaded title, ending in ` Master.wav` or ` Mix.wav`, including Unicode titles.
+- Added shared download selection in Recordings, Albums, Folder review, render history and Listen/Compare. Select masters, mixes, or both; duplicate filenames receive an index before the output label.
+- ZIPs package existing private audio directly from signed R2 downloads without rendering or routing large files through Vercel. Large selections split into 512 MiB parts; each part is saved before preparing the next. Single files larger than 512 MiB use their direct download.
+- Ownership, expiry and deletion checks remain enforced per file. Packaging can be canceled; incomplete downloads do not produce a ZIP.
+- Per owner instruction, no manual browser/download testing or discretionary audio renders performed. Existing release automation remains enabled.

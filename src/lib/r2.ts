@@ -1,4 +1,5 @@
 import 'server-only';
+import {attachmentDisposition} from './download-names';
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env, requireInfrastructure } from '@/lib/env';
@@ -34,7 +35,7 @@ export async function signDownload(key: string, filename?: string, ttl = 600) {
   return getSignedUrl(client(), new GetObjectCommand({
     Bucket: env.R2_BUCKET,
     Key: key,
-    ResponseContentDisposition: filename ? `attachment; filename="${filename.replace(/["\\\r\n]/g, '_')}"` : undefined,
+    ResponseContentDisposition: filename ? attachmentDisposition(filename) : undefined,
   }), { expiresIn: Math.max(1, Math.min(env.R2_SIGNED_URL_TTL_SECONDS, 600, ttl)) });
 }
 
