@@ -57,7 +57,7 @@ class PublicDriveTests(unittest.TestCase):
         s3=Store();progress=Mock()
         report=run({'jobId':'test-job','folderUrl':'unused'},s3,'test',progress,Reader())
         row=report['rows'][0]
-        self.assertEqual(row['result']['status'],'needs_work')
+        self.assertEqual(row['result']['assessment']['category'],'mastering_only')
         self.assertTrue(row['assetId']);self.assertTrue(row['project']['id'])
         self.assertEqual(progress.call_args.args[1],'completed')
         self.assertEqual(progress.call_args.kwargs['outputAssets'],{'report':'users/owner/jobs/test-job/report.json'})

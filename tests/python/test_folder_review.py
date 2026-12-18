@@ -26,7 +26,8 @@ class FolderReviewTests(unittest.TestCase):
         for value in (-10., -8.):
             self.assertEqual(self.check(integrated_lufs=value)['status'], 'meets_technical_targets')
         for value in (-10.01, -7.99):
-            self.assertEqual(self.check(integrated_lufs=value)['status'], 'needs_work')
+            self.assertFalse(self.check(integrated_lufs=value)['targetAlignment']['inLoudnessRange'])
+            self.assertEqual(self.check(integrated_lufs=value)['assessment']['category'], 'finished_candidate')
 
     def test_peak_violation(self):
         result = self.check(true_peak_db=-.5)
@@ -73,4 +74,5 @@ class FolderReviewTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(), original)
             self.assertEqual(result['measurements']['duration'], 2.)
             self.assertLess(result['measurements']['integrated_lufs'], -10.)
-            self.assertIn('loudness_outside_target', [p['code'] for p in result['problems']])
+            self.assertEqual(result['assessment']['category'], 'mastering_only')
+            self.assertNotIn('loudness_outside_target', [p['code'] for p in result['problems']])

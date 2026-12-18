@@ -142,6 +142,10 @@ def run(payload,s3,bucket,progress):
         if mode=='reference' and reference and not legacy:
             mixing_input,logs=ai.reference_match(mixing_input,sr,reference,float(settings.get('referenceIntensity',.45))*float((settings.get('referenceControls') or {}).get('tonal',1))); decisions.extend('Reference: '+json.dumps(log,sort_keys=True) for log in logs)
         engine_settings=ai.master_settings(style,before,settings)
+        if settings.get('preserveMix') and strategy=='stereo' and not supplied:
+            engine_settings=ai.master_settings(style,before,{**settings,'genre':None,'preferences':{},'direction':''})
+            engine_settings.update(auto_correct=False,compression=0.,width=1.)
+            decisions.append('Preserve existing mix: no automatic corrective EQ, bus compression or widening; requested mastering character and explicit master controls remain active.')
         if reference and not legacy:
             strength=float(settings.get('referenceIntensity',.45)); rc=settings.get('referenceControls') or {}; source_stats=dsp.analyze(mixing_input,sr)
             if source_stats['phase_correlation']>.2 and reference['correlation']>.2 and source_stats['side_mid_ratio']>.015:

@@ -54,7 +54,7 @@ class PublicDriveReader:
             if mime.startswith('application/vnd.google-apps.') or Path(name).suffix.lower() not in EXTENSIONS:
                 ignored+=1;continue
             files.append({'id':identity,'name':name[:200],'mimeType':mime})
-        if len(files)>10:raise ValueError('Review up to 10 songs at a time. Split this folder into smaller folders.')
+        if len(files)>25:raise ValueError('Review up to 25 songs at a time. Split this folder into smaller folders.')
         if not files:raise ValueError('No supported audio files found directly in this folder. Nested folders and shortcuts are not included.')
         return {'name':folder.name[:100],'files':files,'ignored':ignored}
 

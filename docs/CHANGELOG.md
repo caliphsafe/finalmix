@@ -94,3 +94,11 @@ Separated new-recording setup, project/version navigation, and listening/downloa
 - Selected-song sequential Full Stems renders and source restoration in the mix editor.
 - No Google setup or new secrets. Retention, authentication and processing quotas retained.
 - Cloud public-folder fixture smoke check added. Technical pass is not artistic certification.
+
+## Detailed folder assessment and project plans
+- Loudness mismatch no longer means a song needs mixing; separate finished-candidate, mastering-only, mix-review and PRO/source-review assessments.
+- Time-local findings, evidence, uncertainty and practical recommendations per song.
+- Saved per-song genre, character, Director, reference alignment and real render/editor settings.
+- Approved finished masters default to preservation; mastering-only plans avoid unnecessary stem processing.
+- Folder review expanded to 25 songs / 1.5 GiB / 120 minutes with existing execution, retention and job safeguards.
+- No discretionary testing or listening evaluation, per owner request; mandatory release workflow remains enabled.

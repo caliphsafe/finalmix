@@ -12,7 +12,7 @@ export const createJobSchema=z.object({
   projectId:z.string().uuid(),inputAssetId:z.string().uuid(),referenceAssetIds:z.array(z.string().uuid()).max(1).default([]),idempotencyKey:z.string().uuid(),
   youtubeReferenceUrl:z.string().trim().max(500).default('').refine(v=>!v||Boolean(youtubeVideoId(v)), 'Enter a valid HTTPS YouTube video link'),
   mode:z.enum(['auto','genre','reference','director','pro']).default('auto'),genre:z.enum(genres).nullable().default(null),
-  strategy:z.enum(['stereo','hybrid','stems']).default('stems'),
+  strategy:z.enum(['stereo','hybrid','stems']).default('stems'),preserveMix:z.boolean().default(false),
   stemGains:z.object({vocals:z.number().min(-6).max(6).default(0),drums:z.number().min(-6).max(6).default(0),bass:z.number().min(-6).max(6).default(0),other:z.number().min(-6).max(6).default(0)}).default({vocals:0,drums:0,bass:0,other:0}),
   style:z.enum(styles).default('balanced'),targetLufs:z.number().min(-24).max(-8).nullable().default(null),truePeakCeiling:z.number().min(-6).max(-.3).default(-1),outputBitDepth:z.enum(['16','24','32']).default('24'),outputSampleRate:z.enum(['source','44100','48000','96000']).default('source'),
   channels:channelMapSchema.default({}),tracks:z.array(trackSchema).max(8).default([]),referenceControls:referenceControlsSchema.default(defaultReferenceControls),profileName:z.string().max(100).optional(),direction:z.string().trim().max(600).default(''),referenceIntensity:z.number().min(0).max(1).default(.45),preferences:preferenceSchema,parentJobId:z.string().uuid().nullable().default(null),

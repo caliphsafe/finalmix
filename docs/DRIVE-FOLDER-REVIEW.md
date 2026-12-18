@@ -1,3 +1,7 @@
+# Updated detailed review
+
+See [REVIEW-PLANNER.md](REVIEW-PLANNER.md) for current assessment behavior and capacity. Earlier screening behavior below is superseded where noted.
+
 # Public Google Drive folder review
 
 Public-link workflow: Projects > Folder review. No service account, Google API key,
@@ -10,9 +14,9 @@ not use account cookies, log in, bypass access restrictions, or expose originals
 Google can throttle downloads or change its public page format. Per-file failures
 are displayed; a failed folder read suggests direct upload. No success is fabricated.
 
-Limits: ten direct audio files, fewer than 50 folder items to avoid silent Google
-listing truncation, 150 MiB per file or the configured lower upload limit, 300 MiB
-aggregate, 30 minutes aggregate, and the existing per-song duration limits. Nested
+Limits: 25 direct audio files, fewer than 50 folder items to avoid silent Google
+listing truncation, 150 MiB per file or the configured lower upload limit, 1.5 GiB
+aggregate, 120 minutes aggregate, and the existing per-song duration limits. Nested
 folders, shortcuts and Google-native documents are excluded. Google resource-key
 folder links are preserved; individual resource-key restrictions may still prevent
 anonymous downloads. The actual file content is validated with the existing decoder.
