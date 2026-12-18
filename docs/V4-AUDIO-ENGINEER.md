@@ -1,0 +1,36 @@
+# FINAL MIX V4.0 / The Audio Engineer — preview 1
+
+## Scope and status
+This is an incremental, locally tested audio-engine release, NOT the entire V4.0 milestone. It adds real DSP to the existing Modal pipeline without changing the web API, authentication, R2, model, retention, or job contracts. Target: `develop/v3-cloud` (inspected branch response `ee3e79782be88c6bd39b6b3d6711e010ecb4397d`; production frontend commit `9c74055af5bb9b7c00dc80a593215a0a4c9d42ee`). No repository changes or cloud deployment were performed by the author of this package.
+
+## Installation
+1. Download or save any important current masters; projects retain their existing expiry policy. Wait for active jobs to complete.
+2. Open https://github.com/caliphsafe/finalmix/tree/develop/v3-cloud. Confirm the branch and that the modified files have not independently changed since the audit. Do not upload to `main` (the inspected main contained only README.md).
+3. Unzip at the repository root, preserving paths. Commit all six files together. With GitHub's browser uploader, ensure each path is correct; a local Git checkout is an alternative, not a requirement.
+4. Open https://github.com/caliphsafe/finalmix/actions. The existing `Verify FINAL MIX` workflow must pass for this exact commit. `Deploy Modal worker` then uses existing secrets and runs connectivity, stereo, hybrid, retention and 30-second stem smoke tests. The workflow deploys before its cloud tests, so a cloud-test failure can occur after the worker has changed; roll back if needed.
+5. Verify the `final-mix-v3` Modal app in https://modal.com/apps (the application name/endpoint intentionally stays unchanged). Confirm a new deploy and no errors. Verify Vercel deployment if one is triggered; no frontend changes are needed to use this package.
+6. Open https://finalmix.vercel.app/. Upload a short stereo recording with vocals, bass, drums and instruments. Select Hybrid, Balanced, leave gains at zero. Render. Then try Stems and Warm. Stereo mode does NOT separate stems. Download master, mix and Analysis report. Check for `v4.0-audio-engineer-preview.1` in `decisions` and `separation.engineeringVersion` when remix is eligible. The legacy top-level report.version remains unchanged because cloud/modal_app.py is untouched. Check `separation.stemEngineering` for actual processor parameters, before/after measurements, automatic/manual gain and blend. Reports record heuristics, not proof of perceptual quality.
+7. Compare using matched-loudness previews. Report any error and the non-secret job error/log, strategy, style, duration and sample rate. Never send credentials.
+
+## External configuration
+No new credentials, packages, environment variables, storage changes or paid subscriptions are required by this patch. It uses NumPy/SciPy/FFmpeg already present in both Modal images. Cloud compute/storage usage may increase. Existing deployment credentials `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` and Modal secrets `finalmix-r2` / `finalmix-worker` must continue working. If a credential failure occurs, repair the existing secret rather than creating new services. Existing GPU worker has a 600-second timeout; full-song performance is not benchmarked.
+
+## Real processing integrated
+- Dedicated stem chains: rumble filtering when detected, role-specific low-mid EQ, vocal high-band dynamics and compression, slow vocal riding, drum transient or compressor treatment, cymbal-band dynamics, bass compression, bass harmonic shaping, low-side control, kick-triggered bass-band dynamics, vocal-triggered instrumental-band dynamics.
+- Auto faders: active RMS heuristics with 3 dB dead zone, bounded to ±2.5 dB, combined with manual offsets (total bounded to ±8 dB). Preserve balance for quiet/missing or weakly distinct roles. Not a perceptual loudness model.
+- Hybrid applies half of each processed-minus-original stem delta and preserves residual. Stems applies full delta. Existing reconstruction error threshold remains. Identical stems bypass dedicated processing to preserve unity. Above 30 million audio samples, use legacy stem processing and skip V4 premaster modules to protect worker memory.
+- Premaster: optional subsonic cleanup, low/high-band dynamics, multiband for variable high-crest Punchy/Loud settings, Warm saturation, Wide low-side control. Existing stereo EQ, width, conditional compression, -3 dBFS headroom, loudness targeting, 4x limiter and independent encoded-WAV verification remain.
+- Real DSP primitives: parametric EQ, HP/LP, linked soft-knee compressor, band-selective dynamics, transient shaping, 2x saturation/clipping, mid/side imaging, residual multiband split, gate, slow rider, delay, basic reverb, notch hum filter, phase metrics and bounded tonal matching. Some primitives (gate, clipping, reverb, delay, hum filter, tonal matching) are not selected by the live pipeline yet; no UI controls for them are added. Dynamic band processing uses causal filtering; perceptual evaluation of phase/artifacts is still needed.
+
+## Deliberate limitations / remaining ZIP 01 work
+- Existing six browser styles remain available; all thirteen styles are NOT implemented. Reference, Genre, Director and Pro remain unchanged.
+- No reliable musical section labeling, BPM/key detection, detailed perceptual masking model, adaptive arbitrary-frequency resonance removal, or independent vocal/drum sub-source separation. Slow riding is activity-aware, not verse/chorus recognition.
+- No full adaptive processor graph or independent mastering chain selection. Mastering additions are premaster processing before the existing measured limiter; mix download includes them. No new processed-stem downloads; existing stem downloads are raw Demucs estimates.
+- No full report UI. Existing JSON download contains the new data; top-level version is legacy, check actual decision marker instead. The code does not verify professional quality, nor train an AI mix model.
+- No full repository regression suite, actual Modal GPU inference, production processing, or human listening was run in the author's environment. Only the included tests ran against reconstructed relevant baseline modules. Existing CI must pass before release. Treat as preview and audition before using release masters.
+
+## Local tests
+`python -m unittest discover -s tests/python -v` (existing CI runs this). New test module has 16 passing tests in the author environment (NumPy 2.3.5, SciPy 1.17.0, FFmpeg). Synthetic tests cover EQ, filters, compression, sidechain activity and silence, role-specific decisions, automatic gain, JSON serializability, unity/manual hybrid behavior, bad reconstruction, multiband bypass, low-side imaging, vocal ride, saturation, delay, clip, hum, reverb, matching primitive, mono/sample rates and Warm verified 24-bit WAV export. Tests don't establish real music quality.
+
+## Rollback
+Revert the single ZIP commit on develop/v3-cloud (do not reset/delete history). Let CI and Modal deployment rerun; verify the old worker. Optional temporary fallback: set `FINALMIX_ENGINE=v3` in the existing Modal `finalmix-worker` secret and redeploy; preserve all other secret keys. This disables new stem and premaster selection but is not an exact byte-for-byte V3 rollback. Revert is preferred.

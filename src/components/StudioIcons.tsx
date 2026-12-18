@@ -1,0 +1,32 @@
+import type {SVGProps,ReactNode} from 'react';
+// Original, solid pictograms. No emoji glyphs, remote icon fonts or outline packs.
+type Props=SVGProps<SVGSVGElement>&{size?:number|string};
+function solid(content:ReactNode){return function StudioIcon({size=20,...props}:Props){return <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true" focusable="false" {...props}>{content}</svg>;};}
+export const AudioLines=solid(<><rect x="2" y="9" width="3" height="6" rx="1.5"/><rect x="6.5" y="5" width="3" height="14" rx="1.5"/><rect x="11" y="2" width="3" height="20" rx="1.5"/><rect x="15.5" y="6" width="3" height="12" rx="1.5"/><rect x="20" y="9" width="2" height="6" rx="1"/></>);
+export const Activity=solid(<><rect x="2" y="3" width="20" height="18" rx="4" opacity=".24"/><path d="M3 13h4l3-7 4 11 3-5h4v3h-2l-5 6-4-11-1 6H3z"/></>);
+export const Check=solid(<path d="m9.1 17.7-6-6L5.4 9.4l3.7 3.7 9.5-9.5 2.3 2.3z"/>);
+export const CheckCircle2=solid(<path fillRule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.8 15L5 11.8l2-2 3.2 3.2 6.8-6.8 2 2z"/>);
+export const AlertCircle=solid(<path fillRule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.5 4h3v8h-3zm0 10h3v3h-3z"/>);
+export const Cloud=solid(<><path d="M6.5 20a5.5 5.5 0 0 1-1-10.9 7.2 7.2 0 0 1 13.7 1.3A4.8 4.8 0 0 1 18 20z"/><rect x="7" y="14" width="10" height="1.5" rx=".75" fill="#121713" opacity=".65"/></>);
+export const FileAudio=solid(<><path d="M5 2h9l5 5v15H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" opacity=".32"/><path d="M14 2v6h6z"/><path d="M11 10v7a2.4 2.4 0 1 1-2-2.36V8l7-1v3l-5 1z"/></>);
+export const FolderOpen=solid(<><path d="M2 5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v2H5L2 20z" opacity=".5"/><path d="M5 10h18l-3 10H2z"/></>);
+export const LockKeyhole=solid(<path fillRule="evenodd" d="M6 10V7a6 6 0 1 1 12 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm3 0h6V7a3 3 0 1 0-6 0zm3 3a2 2 0 0 0-1 3.73V19h2v-2.27A2 2 0 0 0 12 13z"/>);
+export const LogOut=solid(<><path d="M3 3h10v3H6v12h7v3H3z" opacity=".48"/><path d="M15 6l7 6-7 6v-4H9v-4h6z"/></>);
+export const Play=solid(<path d="M6 3.8c0-1 1.1-1.6 2-1.1l13 8.2a1.3 1.3 0 0 1 0 2.2l-13 8.2c-.9.5-2-.1-2-1.1z"/>);
+export const Pause=solid(<><rect x="5" y="3" width="5" height="18" rx="1.5"/><rect x="14" y="3" width="5" height="18" rx="1.5"/></>);
+export const Plus=solid(<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/>);
+export const RefreshCw=solid(<path d="M20 2v8h-8l3.1-3.1A6 6 0 1 0 18 14h4A10 10 0 1 1 18 4z"/>);
+export const ShieldCheck=solid(<path fillRule="evenodd" d="m12 1 9 4v6c0 5.6-4 10-9 12-5-2-9-6.4-9-12V5zm-1.3 15.7 6.6-7-2-2-4.6 5-2.4-2.5-2.1 2z"/>);
+export const Upload=solid(<><path d="M12 1 4 9h5v7h6V9h5z"/><path d="M2 15h4v4h12v-4h4v8H2z" opacity=".6"/></>);
+export const Download=solid(<><path d="M9 2h6v8h5l-8 8-8-8h5z"/><path d="M2 17h4v4h12v-4h4v7H2z" opacity=".6"/></>);
+export const X=solid(<path d="m5 2 7 7 7-7 3 3-7 7 7 7-3 3-7-7-7 7-3-3 7-7-7-7z"/>);
+export const Trash2=solid(<><path d="M8 2h8l1 3h5v3H2V5h5z"/><path fillRule="evenodd" d="M5 10h14l-1 12H6zm4 2v7h2v-7zm4 0v7h2v-7z" opacity=".8"/></>);
+export const SlidersHorizontal=solid(<><rect x="2" y="5" width="20" height="2" rx="1" opacity=".45"/><rect x="2" y="11" width="20" height="2" rx="1" opacity=".45"/><rect x="2" y="17" width="20" height="2" rx="1" opacity=".45"/><rect x="6" y="3" width="5" height="6" rx="1"/><rect x="14" y="9" width="5" height="6" rx="1"/><rect x="8" y="15" width="5" height="6" rx="1"/></>);
+export const ChevronLeft=solid(<path d="m15 3 3 3-6 6 6 6-3 3-9-9z"/>);
+export const ChevronRight=solid(<path d="m9 3 9 9-9 9-3-3 6-6-6-6z"/>);
+export const ChevronUp=solid(<path d="m3 15 9-9 9 9-3 3-6-6-6 6z"/>);
+export const ChevronDown=solid(<path d="m3 9 3-3 6 6 6-6 3 3-9 9z"/>);
+export const ArrowRight=solid(<path d="m14 3 9 9-9 9-3-3 4-4H1v-4h14l-4-4z"/>);
+export const Undo2=solid(<path d="M2 2v12h12l-4-4h4a5 5 0 0 1 0 10H8v3h6a8 8 0 0 0 0-16h-4l4-5z"/>);
+export const Redo2=solid(<path d="M22 2v12H10l4-4h-4a5 5 0 0 0 0 10h6v3h-6a8 8 0 0 1 0-16h4l-4-5z"/>);
+export const Headphones=solid(<><path d="M2 12a10 10 0 0 1 20 0v7h-4v-7a6 6 0 1 0-12 0v7H2z" opacity=".55"/><rect x="2" y="12" width="6" height="10" rx="2"/><rect x="16" y="12" width="6" height="10" rx="2"/></>);
