@@ -7,7 +7,7 @@ import numpy as np
 from scipy import signal
 from . import engine_v4 as e, dsp, separation, studio, mix_guard
 VERSION='v4.2-studio-preview.2'
-STYLES=('balanced','clean','warm','analog','punchy','dynamic','loud','aggressive','wide','radio','club','streaming','reference')
+STYLES=('balanced','clean','warm','analog','punchy','dynamic','loud','aggressive','wide','radio','club','streaming','reference','40-style')
 PREFS=('vocals','drums','bass','warmth','width','dynamics')
 GENRES={
  'Hip-Hop':{'vocals':.5,'drums':.25,'bass':.25},'Rap':{'vocals':.7,'drums':.25},'Boom Bap':{'drums':.8,'warmth':.4},'Trap':{'bass':.8,'drums':.4},'Drill':{'bass':.7,'drums':.4},'Afrobeats':{'drums':.5,'bass':.4},'Afro-Fusion':{'drums':.4,'warmth':.3},'Amapiano':{'bass':.9,'drums':.5},'Dancehall':{'bass':.7,'drums':.5},'Reggae':{'bass':.7,'warmth':.4},'R&B':{'vocals':.6,'warmth':.5},'Neo-Soul':{'warmth':.6,'dynamics':.5},'Soul':{'warmth':.5,'dynamics':.5},'Pop':{'vocals':.5,'width':.3},'Rock':{'drums':.5,'dynamics':.3},'Alternative':{'dynamics':.4},'Jazz':{'dynamics':.9},'Gospel':{'vocals':.5,'dynamics':.4},'Acoustic':{'dynamics':.9,'warmth':.2},'Electronic':{'bass':.4,'width':.5},'House':{'bass':.6,'drums':.4},'Techno':{'bass':.6,'drums':.6},'Classical':{'dynamics':1},'Experimental':{},'Compa':{'drums':.5,'bass':.4}}
@@ -146,6 +146,9 @@ def remix(original,stems,sr,strategy,settings):
     """Candidate 1 retains Preview 1 stem processing. Candidate 2 rebalances after DSP.
     Only modest alternative faders evaluated; no claims of perceptual optimization.
     """
+    if settings.get('style')=='40-style':
+        from .style_40 import process
+        return process(original,stems,sr,settings)
     review=separation.assess(original,stems); requested=settings.get('stemGains') or {}; p,locks,notes=objectives(settings)
     if not review['remixEligible']:
         if settings.get('mode')=='pro' or studio.manual_settings(settings): raise ValueError('Manual stem editing requires reliable separation or supplied tracks')

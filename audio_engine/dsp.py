@@ -119,14 +119,14 @@ def mastering_target(style,original):
     if measured is not None: base=max(base,min(float(measured),-9.))
     return base
 
-def master(x,sr,target,ceiling,analysis):
+def master(x,sr,target,ceiling,analysis,max_limiting_db=None):
     if not np.isfinite(x).all(): raise ValueError('Master input contains non-finite samples')
     measured=analysis.get('integrated_lufs'); decisions=[]
     if measured is None: return x.copy(),['Silence: loudness gain bypassed.']
     if not math.isfinite(target) or not -24<=target<=-6 or not -12<=ceiling<=-.1: raise ValueError('Invalid mastering target or ceiling')
     peak=analysis.get('true_peak_db')
     if peak is None: peak=db(np.max(np.abs(x)))
-    requested=float(np.clip(target-measured,-18,18)); allowance=min(5.,max(1.,analysis.get('crest_db',12)/3)); gain_db=min(requested,ceiling-peak+allowance)
+    requested=float(np.clip(target-measured,-18,18)); allowance=min(5.,max(1.,analysis.get('crest_db',12)/3)); gain_db=min(requested,ceiling-peak+min(allowance,float(max_limiting_db))) if max_limiting_db is not None else min(requested,ceiling-peak+allowance)
     if gain_db<requested-.01: decisions.append('Loudness goal reduced to bound predicted peak limiting; target may not be reached.')
     with tempfile.TemporaryDirectory() as folder:
         source=Path(folder)/'limiter-in.wav'; write_float(source,x,sr)

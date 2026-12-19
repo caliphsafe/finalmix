@@ -2,7 +2,7 @@
 import hashlib, json, os, re, tempfile, time
 from pathlib import Path
 import numpy as np
-from . import dsp, render, separation, intelligence as ai, studio
+from . import dsp, render, separation, intelligence as ai, studio, style_40
 
 
 def read_cached_stems(s3,bucket,source_key,source_file,samples,sr,root):
@@ -48,6 +48,12 @@ def run(payload,s3,bucket,progress):
     legacy=os.environ.get('FINALMIX_ENGINE','v4') in ('v3','preview1')
     strategy=settings.get('strategy','stereo'); style=settings.get('style','balanced'); mode=settings.get('mode','auto'); prefix=f'users/owner/jobs/{job_id}'
     if legacy and (settings.get('mode')=='pro' or payload.get('trackObjects')):raise ValueError('Studio modes require the V4.2 engine')
+    if style=='40-style':
+        if legacy or strategy!='stems' or mode not in ('auto','genre') or settings.get('direction'):raise ValueError('40 Style requires Full Stems in Auto or Genre mode, without Director overrides')
+        if studio.manual_settings(settings) and any(any(v not in (None,False,0,[],{}) for v in c.values()) for c in studio.manual_settings(settings).values()):raise ValueError('Clear manual channel processing before using 40 Style')
+        if any((t.get('controls') or {}) for t in payload.get('trackObjects',[])):raise ValueError('40 Style supplied tracks require clean track racks')
+        if any(float(v)!=0 for v in (settings.get('preferences') or {}).values()):raise ValueError('40 Style requires neutral advanced preferences; stem faders remain available')
+        if payload.get('trackObjects') and set(t['role'] for t in payload['trackObjects'])!=set(separation.NAMES):raise ValueError('40 Style requires all four supplied roles: vocals, drums, bass, other')
     if style not in ai.STYLES: raise ValueError('Unknown mastering style')
     def stamp(label,t): timing[label]=round(time.monotonic()-t,3)
     def upload(path,name,content='audio/wav'):
@@ -159,15 +165,17 @@ def run(payload,s3,bucket,progress):
             if style in {'warm','analog'}: engine_settings.update(low_db=.8,high_db=-.5)
             if style=='wide': engine_settings['width']=1.12
             if style=='clean': engine_settings.update(mid_db=-.4,high_db=.25)
-        mixed,md=dsp.mix(mixing_input,sr,engine_settings,dsp.analyze(mixing_input,sr)); decisions.extend(md); del mixing_input
+        if style=='40-style':mixed,md=style_40.glue(mixing_input,sr)
+        else:mixed,md=dsp.mix(mixing_input,sr,engine_settings,dsp.analyze(mixing_input,sr))
+        decisions.extend(md); del mixing_input
         master_controls=studio.manual_settings(settings).get('master',{})
         if master_controls:
             mixed,ml=studio.channel(mixed,sr,master_controls);decisions.extend('Master manual: '+json.dumps(log,sort_keys=True) for log in ml)
             if master_controls.get('mute'):mixed=np.zeros_like(mixed)
         mix_path=root/'mix.wav'; dsp.write_float(mix_path,mixed,sr); waves['mix']=waveform(mixed); mix_analysis=dsp.analyze(mixed,sr,mix_path); stamp('premaster',t)
         progress(job_id,'mixing','Premaster loudness and true peak verified',56)
-        target=ai.target_lufs(style,before,settings,reference); ceiling=float(settings.get('truePeakCeiling',-1.0))
-        progress(job_id,'mastering','Applying adaptive loudness and oversampled limiting',64); t=time.monotonic(); master,md=dsp.master(mixed,sr,target,ceiling-.15,mix_analysis); decisions.extend(md); stamp('mastering',t)
+        target=ai.target_lufs(style,before,settings,reference); ceiling=-1.0 if style=='40-style' else float(settings.get('truePeakCeiling',-1.0))
+        progress(job_id,'mastering','Applying adaptive loudness and oversampled limiting',64); t=time.monotonic(); master,md=dsp.master(mixed,sr,target,ceiling-.15,mix_analysis,**({'max_limiting_db':1. if settings.get('artifactCaution') else 2.} if style=='40-style' else {})); decisions.extend(md); stamp('mastering',t)
         bit_depth=int(settings.get('outputBitDepth','24')); selected_rate=settings.get('outputSampleRate','source'); export_settings={'sample_rate':0 if selected_rate=='source' else int(selected_rate),'bit_depth':bit_depth,'format':'wav'}
         master_path=root/'master.wav'; progress(job_id,'evaluating','Verifying the actual encoded WAV',82); t=time.monotonic(); after,corrections=render.verified_export(master,sr,master_path,export_settings,ceiling); decisions.extend(corrections); stamp('exportVerification',t)
         loudness=ai.loudness_result(target,after); decisions.append(loudness['reason'])

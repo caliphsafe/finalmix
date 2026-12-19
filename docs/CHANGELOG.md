@@ -110,3 +110,7 @@ Separated new-recording setup, project/version navigation, and listening/downloa
 - ZIPs package existing private audio directly from signed R2 downloads without rendering or routing large files through Vercel. Large selections split into 512 MiB parts; each part is saved before preparing the next. Single files larger than 512 MiB use their direct download.
 - Ownership, expiry and deletion checks remain enforced per file. Packaging can be canceled; incomplete downloads do not produce a ZIP.
 - Per owner instruction, no manual browser/download testing or discretionary audio renders performed. Existing release automation remains enabled.
+
+## Custom · 40 Style
+
+Added a dedicated four-stem cleanup preset with vocal-gated music EQ/rate-reduction texture, restrained bass/drum processing, bounded two-stage vocal dynamics, headroom/glue and -1 dBTP WAV verification. Artifact caution disables texture/saturation and reduces predicted limiting allowance. Rejects incompatible processing instead of silently falling back. See `docs/40-STYLE.md` for processing rules and listening limitations.
