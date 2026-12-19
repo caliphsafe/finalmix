@@ -48,7 +48,7 @@ class IntelligenceTests(unittest.TestCase):
         z,none=ai.reference_match(x,self.sr,r,0);np.testing.assert_array_equal(z,x);self.assertFalse(none)
     def test_style_profiles_are_real_and_bounded(self):
         x=self.tone(100,.15)+self.tone(1000,.1);before=dsp.analyze(x,self.sr);before['integrated_lufs']=-14
-        self.assertEqual(len(ai.STYLES),13);self.assertLess(ai.target_lufs('dynamic',before,{}),ai.target_lufs('loud',before,{}));self.assertGreater(ai.master_settings('wide',before,{})['width'],1)
+        self.assertEqual(len(ai.STYLES),14);self.assertLess(ai.target_lufs('dynamic',before,{}),ai.target_lufs('loud',before,{}));self.assertGreater(ai.master_settings('wide',before,{})['width'],1)
         settings=ai.master_settings('analog',before,{'style':'analog'});y,logs=dsp.mix(x,self.sr,settings,before);self.assertTrue(any('analog_harmonics' in v for v in logs));self.assertFalse(np.array_equal(y,x))
     def test_tempo_key_energy_and_waveform_are_serializable(self):
         x=self.tone(440,.08)*(1+np.exp(-np.mod(self.t,.5)*30))[:,None];a=ai.musical_analysis(x,self.sr);json.dumps(a,allow_nan=False);self.assertIn('sections',a);self.assertTrue(a['sections']);p=cp.waveform(x);self.assertEqual(len(p),800);self.assertAlmostEqual(max(p),min(1,float(np.max(np.abs(x)))),places=4)

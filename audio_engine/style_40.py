@@ -85,7 +85,7 @@ def process(original,stems,sr,settings):
         decisions.extend('40 Style '+name+': '+json.dumps(log,sort_keys=True) for log in logs)
     mixed=sum(processed.values());peak=float(np.max(np.abs(mixed)));trim=min(1.,float(e.amp(-6))/max(peak,1e-12));mixed*=trim
     decisions.append(f'40 Style sum headroom: {float(e.db(trim)):.2f} dB trim; no ambience, widening, pitch correction or vocal air boost. Optional clipping bypassed.')
-    review.update(effectiveStrategy='stems',stemEngineering=details,stylePreset='40 Style',artifactCaution=caution,limitations=['Energy-based activity and masking estimates can include baked-in tails.','No reliable perceptual watery-artifact detector; use Artifact caution and audition.','Gain-reduction limits are ceilings, not guaranteed reduction on every stem.'])
+    review.update(effectiveStrategy='stems',stemEngineering=details,stylePreset='40 Style',presetRevision=1,artifactCaution=caution,limitations=['Energy-based activity and masking estimates can include baked-in tails.','No reliable perceptual watery-artifact detector; use Artifact caution and audition.','Gain-reduction limits are ceilings, not guaranteed reduction on every stem.'])
     return mixed,decisions,review,processed
 
 
