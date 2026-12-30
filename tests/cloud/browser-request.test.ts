@@ -71,3 +71,7 @@ test('replacing a job ignores a late result from the old job',async()=>{
   const stop=pollSerial(()=>late.promise,()=>{updates++;return true;},()=>assert.fail('unexpected error'),1);
   stop(); late.resolve(1); await new Promise(resolve=>setTimeout(resolve,5)); assert.equal(updates,0);
 });
+
+test('rejected access key is not incorrectly described as an expired session',async()=>{
+  await assert.rejects(requestJson('/api/auth/login',{method:'POST'},{fetcher:async()=>response({error:'Access key not accepted'},401)}),/Access key not accepted/);
+});

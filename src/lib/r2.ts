@@ -100,3 +100,25 @@ export async function listKeys(prefix: string) {
   } while (token);
   return entries;
 }
+
+/** Never download an unbounded object for external listening analysis. */
+export async function readObjectRange(key:string,start:number,end:number){
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||end-start+1>4*1024*1024)throw new Error('Invalid audio range');
+  const response=await client().send(new GetObjectCommand({Bucket:env.R2_BUCKET,Key:key,Range:`bytes=${start}-${end}`}));
+  if(!response.Body||!response.ContentRange||!response.ContentLength||response.ContentLength>end-start+1)throw new Error('Private audio range unavailable');
+  const match=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.ContentRange);
+  if(!match||Number(match[1])!==start||Number(match[2])!==start+response.ContentLength-1)throw new Error('Unexpected private audio range');
+  const bytes=Buffer.from(await response.Body.transformToByteArray());
+  if(bytes.length!==response.ContentLength)throw new Error('Incomplete private audio range');
+  return bytes;
+}
+
+export async function putJsonIfAbsent(key:string,value:unknown){
+  try{
+    await client().send(new PutObjectCommand({Bucket:env.R2_BUCKET,Key:key,Body:JSON.stringify(value),ContentType:'application/json',CacheControl:'no-store',IfNoneMatch:'*'}));
+    return true;
+  }catch(error){
+    if((error as {$metadata?:{httpStatusCode?:number}}).$metadata?.httpStatusCode===412)return false;
+    throw error;
+  }
+}

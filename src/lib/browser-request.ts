@@ -22,7 +22,7 @@ export async function requestJson<T>(url: string, init: RequestInit = {}, option
       });
       const data = await response.json().catch(() => null);
       if (response.ok && data !== null) return data as T;
-      const message = response.status === 401 ? 'Your studio session has expired. Lock the studio and sign in again.'
+      const message = response.status === 401 && url !== '/api/auth/login' ? 'Your studio session has expired. Lock the studio and sign in again.'
         : data?.error ?? `The studio returned an incomplete response (${response.status}). Please retry.`;
       throw new StudioRequestError(message, response.status, data?.activeJob);
     } catch (cause) {

@@ -31,3 +31,24 @@
 .fm-ux .fm-input-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.fm-ux .fm-input-types button{min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:4px;padding:12px;background:#141a14;color:var(--fm-text);border-color:var(--fm-edge)}.fm-ux .fm-input-types button[aria-pressed=true]{background:#2c3c25;color:var(--fm-accent);border-color:#86a86a}.fm-ux .fm-input-types strong{font-size:13px;line-height:1.35}.fm-ux .fm-input-types small{font-size:11px;line-height:1.4;color:var(--fm-muted);font-weight:400}.fm-ux .fm-player-meta,.fm-ux .fm-versions-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.fm-ux .fm-player-meta{margin:18px 0 8px;color:var(--fm-muted);font-size:13px}.fm-ux .fm-player-meta>span:first-child{font-weight:650;color:var(--fm-text)}.fm-ux .fm-versions-heading{margin-top:22px}.fm-ux .fm-versions-heading h3{font-size:17px;margin:0}.fm-ux .fm-versions-heading span{font-size:12px;color:var(--fm-muted)}.fm-ux .fm-download-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}.fm-ux .fm-report-header-actions{flex:none}.fm-ux .fm-report-header-actions a{font-size:12px;padding:8px 11px}.fm-ux .fm-mobile-lock{display:none}.fm-ux .fm-history-summary::after{content:'';width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);align-self:center;margin:0 3px 3px 0;flex:none}.fm-ux .fm-history[open]>.fm-history-summary::after{transform:rotate(225deg);margin-top:4px}.fm-ux .fm-history-summary>span{margin-left:auto}.fm-ux .fm-processing-info dd{overflow-wrap:anywhere}
 @media(max-width:760px){.fm-ux .fm-mobile-lock{display:inline-flex;margin-left:auto;width:44px;min-height:44px;padding:0}.fm-ux .fm-input-types{grid-template-columns:repeat(3,minmax(0,1fr))}.fm-ux .fm-input-types button{padding:9px;min-height:64px}.fm-ux .fm-input-types strong{font-size:12px}.fm-ux .fm-input-types small{font-size:10px}.fm-ux .v42-floating-player{display:block;position:fixed;left:8px;right:8px;z-index:50;overflow:auto}.fm-ux.fm-view-listen:has(.v42-float-expanded) footer{padding-bottom:calc(55dvh + 24px + env(safe-area-inset-bottom,0px))}.fm-ux .fm-report-header-actions{align-self:flex-start}.fm-ux .v41-report-head{flex-wrap:wrap}.fm-ux .fm-report-header-actions a{min-height:44px}.fm-ux .fm-report-header-actions{margin-top:4px}.fm-ux .fm-download-actions{align-items:stretch}.fm-ux .fm-download-actions>.secondary{flex:1 1 100%}.fm-ux .fm-download-actions>.fm-version-actions{width:100%;justify-content:space-between}}
 @media(max-width:360px){.fm-ux .fm-input-types{grid-template-columns:1fr}.fm-ux .fm-input-types button{min-height:48px}.fm-ux .v42-history-row{grid-template-columns:minmax(0,1fr)}.fm-ux .v42-history-row>.fm-version-actions{justify-self:end}.fm-ux .v41-version .listen-tabs{flex-wrap:wrap}.fm-ux .v41-report-head>div:first-child{min-width:0}.fm-ux .fm-download-actions>.fm-version-actions{flex-wrap:wrap}}
+
+/* Password and listening review controls. */
+.gate-key{display:flex;gap:8px;align-items:stretch;min-width:0}
+.gate-key input{flex:1;min-width:0;width:100%}
+.gate-reveal{flex:none;border:1px solid #465443;border-radius:9px;background:#252d24;color:#f0f3ec;padding:0 14px;min-height:48px;font:inherit;cursor:pointer}
+.gate-reveal:focus-visible,.gate-card input:focus-visible{outline:2px solid #c5e6a3;outline-offset:3px}
+.fm-ux .fm-ai-listening{padding:var(--fm-pad);margin:20px 0;scroll-margin-top:20px;min-width:0}
+.fm-ai-listening h2{font-size:26px;margin:0 0 12px}
+.fm-ai-listening h3{font-size:17px;margin:18px 0 8px}
+.fm-ai-form{display:grid;gap:12px;min-width:0;max-width:690px}
+.fm-ai-form label{display:grid;gap:6px}
+.fm-ai-form textarea{width:100%;resize:vertical}
+.fm-ai-form .primary{justify-self:start}
+.fm-ai-form .fm-ai-consent{display:flex;align-items:flex-start;gap:8px;line-height:1.5}
+.fm-ai-consent input{flex:none;margin-top:4px}
+.fm-ai-result{margin-top:20px;padding-top:4px;border-top:1px solid var(--fm-edge)}
+.fm-ai-answer{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;color:var(--fm-text)}
+.fm-ai-result ul{padding-inline-start:20px;color:var(--fm-muted);line-height:1.6}
+@media(max-width:760px){.fm-ai-form .primary{width:100%}.fm-ai-listening h2{font-size:23px}}
+.gate-card .gate-key{margin:8px 0 15px}
+.gate-card .gate-key input{margin:0}

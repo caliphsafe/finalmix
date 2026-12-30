@@ -4,6 +4,8 @@ const optionalUrl = z.string().url().optional().or(z.literal(''));
 
 const serverSchema = z.object({
   NEXT_PUBLIC_SITE_URL: optionalUrl,
+  OPENAI_API_KEY: z.string().optional().default(''),
+  FINALMIX_MAX_DAILY_LISTENING_REVIEWS: z.coerce.number().int().min(1).max(50).default(10),
   FINALMIX_ACCESS_KEY: z.string().optional().default(''),
   FINALMIX_SESSION_SECRET: z.string().optional().default(''),
   R2_ACCOUNT_ID: z.string().optional().default(''),
@@ -25,6 +27,7 @@ const serverSchema = z.object({
 export const env = serverSchema.parse(process.env);
 
 export const infrastructure = {
+  aiListening: Boolean(env.OPENAI_API_KEY.trim()),
   access: Boolean(env.FINALMIX_ACCESS_KEY && env.FINALMIX_SESSION_SECRET.length >= 32),
   r2: Boolean(env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY && env.R2_BUCKET),
   modal: Boolean(env.MODAL_JOB_ENDPOINT && env.MODAL_WEBHOOK_SECRET),

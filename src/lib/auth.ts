@@ -18,7 +18,8 @@ function sign(value: string) {
 
 export function verifyAccessKey(value: string) {
   requireInfrastructure('access');
-  return equal(value, env.FINALMIX_ACCESS_KEY);
+  const expected = env.FINALMIX_ACCESS_KEY;
+  return equal(value, expected) || (expected === expected.trim() && equal(value.trim(), expected));
 }
 
 export async function createOwnerSession() {
