@@ -1,0 +1,27 @@
+name: Verify private storage retention
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop/v3-cloud]
+    paths: [.github/workflows/retention.yml]
+permissions:
+  contents: read
+concurrency:
+  group: finalmix-retention-verification
+  cancel-in-progress: false
+jobs:
+  retention:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: modal-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r cloud/requirements.txt
+      - name: Verify expired deletion and unexpired preservation in R2
+        run: modal run -m cloud.modal_app::verify_retention
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
